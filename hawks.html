@@ -460,6 +460,38 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 
 .prem-intro{font-size:12.5px;color:#9FB4C6;background:#162230;border:0.5px solid #1F3044;border-radius:10px;padding:12px 16px;margin-bottom:1rem;line-height:1.55}
 .prem-intro b{color:#E2EAF4}
+.end-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.end-kpi{background:#111f35;border-radius:10px;padding:14px 16px;border:1px solid rgba(0,174,239,0.12);border-left:3px solid #00B4D8}
+.end-kpi .l{font-size:11px;color:#8BA0B0;margin-bottom:6px;font-weight:500}
+.end-kpi .v{font-size:20px;font-weight:700;color:#E2EAF4}
+.end-kpi .s{font-size:11px;color:#8BA0B0;margin-top:4px}
+.end-sec{background:#162230;border:0.5px solid #1F3044;border-radius:10px;padding:1rem 1.25rem;margin-bottom:14px}
+.end-sec h4{font-size:13px;font-weight:600;color:#E2EAF4;margin:0 0 4px}
+.end-sec .sub{font-size:11.5px;color:#8BA0B0;margin-bottom:10px}
+.end-ana{width:100%;border-collapse:collapse;font-size:12px}
+.end-ana th{color:#8BA0B0;font-weight:600;font-size:11px;text-align:right;padding:6px 8px;border-bottom:1px solid #2A4058}
+.end-ana td{padding:6px 8px;border-bottom:1px solid #1F3044;color:#E2EAF4;text-align:right}
+.end-ana th:first-child,.end-ana td:first-child{text-align:left}
+.end-ana tr.tot td{font-weight:700;border-top:1px solid #2A4058}
+.end-warn{color:#E8B04B}
+.end-alerts{margin:0;padding:0;list-style:none;font-size:12.5px;color:#C5D2DE;line-height:1.6}
+.end-alerts li{padding:5px 0 5px 18px;position:relative}
+.end-alerts li:before{content:'\25CF';position:absolute;left:0;color:#00B4D8;font-size:10px;top:8px}
+.end-alerts li.w:before{color:#E8B04B}
+.end-grid2{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+@media(max-width:900px){.end-grid2{grid-template-columns:1fr}}
+.end-tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.end-tbl th{background:#1F3044;color:#E2EAF4;font-weight:600;font-size:11px;padding:9px 6px;text-align:center;border-bottom:1px solid #2A4058}
+.end-tbl td{padding:4px 5px;border-bottom:1px solid #1F3044;vertical-align:middle}
+.end-tbl tr:nth-child(even) td{background:rgba(255,255,255,.025)}
+.end-tbl .orc-in{min-width:0;font-size:12px;border-bottom:1px solid #2A4058;padding:4px 2px}
+.end-tbl .orc-in:focus{border-bottom-color:#00B4D8;background:rgba(0,180,216,.07)}
+.end-tbl .end-l{text-align:left}
+.end-del{background:transparent;border:0;color:#8BA0B0;cursor:pointer;font-size:14px;padding:2px 6px;border-radius:4px}
+.end-del:hover{color:#E88;background:rgba(232,136,136,.12)}
+.end-add{margin-top:12px;background:#00B4D8;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.end-add:hover{filter:brightness(1.1)}
+.end-tbl .orc-in{text-align:center}
 .prem-tbl{width:100%}
 .prem-tbl td{vertical-align:middle}
 .prem-tbl th.orc-lbl,.prem-tbl td.orc-lbl{min-width:290px;max-width:310px}.prem-in{max-width:120px}
@@ -537,7 +569,7 @@ select.prem-in{text-align:left}
       <div class="nav-item nav-sub" id="nav-orc-comp" onclick="orcNav('comp',this)">Orçado × Realizado</div>
     </div>
     <div class="nav-item" id="nav-projecao" onclick="setPage('projecao',this)"><span class="nav-icon">🔮</span>Projeção DFC</div>
-    <div class="nav-item disabled"><span class="nav-icon">🏦</span>Endividamento<span class="nav-badge">Em breve</span></div>
+    <div class="nav-item" id="nav-endiv" onclick="setPage('endividamento',this)"><span class="nav-icon">🏦</span>Endividamento</div>
     <div class="sidebar-section">Comercial</div>
     <div class="nav-item disabled"><span class="nav-icon">👥</span>Clientes<span class="nav-badge">Em breve</span></div>
     <div class="nav-item disabled"><span class="nav-icon">🧑‍💼</span>Vendedores<span class="nav-badge">Em breve</span></div>
@@ -585,6 +617,157 @@ function getFilialFromURL(){
 var FILIAL = getFilialFromURL();
 function clienteIdAtual(){ return 'hawks_' + FILIAL; }
 function nomeFilial(){ return filialNomeDe(FILIAL); }
+
+function endNum(s){s=String(s||'').trim();if(!s)return null;var neg=s.indexOf('-')>=0;s=s.replace(/[^0-9,]/g,'').replace(',','.');var x=parseFloat(s);if(isNaN(x))return null;return neg?-x:x;}
+// ══════════════════════════════════════════════
+// ENDIVIDAMENTO BANCÁRIO — cadastro das dívidas (tabela endividamento no Supabase)
+// ══════════════════════════════════════════════
+var END={rows:[],carregado:false,erro:''};
+var END_COLS=[
+ ['contrato','Número do contrato','t',120],['instituicao','Instituição Financeira','t',110],['tipo','Tipo de contrato','t',140],
+ ['data_contratacao','Data contratação','d',96],['valor_contratado','Valor contratado','m',108],['total_parcelas','Total parcelas','i',66],
+ ['valor_parcela','Valor Parcela','m',92],['carencia_meses','Carência (m)','i',64],['parcelas_pagas','Parcelas pagas','i',66],
+ ['taxa_am','Taxa (%a.m.)','p',70],['saldo_devedor','Saldo devedor','m',108],['garantias','Garantias','t',86]
+];
+function endEsc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function endFmt(tipo,v){
+  if(v===null||v===undefined||v==='')return '';
+  if(tipo==='d'){var m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'';}
+  if(tipo==='m'||tipo==='p')return parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  if(tipo==='i')return String(parseInt(v));
+  return String(v);
+}
+function endParse(tipo,txt){
+  txt=String(txt||'').trim();
+  if(!txt)return {ok:true,v:null};
+  if(tipo==='t')return {ok:true,v:txt};
+  if(tipo==='d'){
+    var m=txt.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if(!m)return {ok:false};
+    var d=parseInt(m[1]),mo=parseInt(m[2]),y=parseInt(m[3]);
+    var dt=new Date(Date.UTC(y,mo-1,d));
+    if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return {ok:false};
+    return {ok:true,v:y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')};
+  }
+  var x=orcParse(txt);
+  if(x===null)return {ok:false};
+  if(tipo==='i')x=Math.round(x);
+  return {ok:true,v:x};
+}
+
+// v2 
+// ── Análises do endividamento (a partir das dívidas cadastradas) ──
+// Parcelas restantes = saldo devedor ÷ valor da parcela (estimativa: em contrato pós-fixado a parcela real pode ser maior).
+function endRm(v){return 'R$ '+Math.round(v).toLocaleString('pt-BR');}
+function endMesLabel(i){var ML=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],d=new Date();var t=d.getFullYear()*12+d.getMonth()+i;return ML[t%12]+'/'+String(Math.floor(t/12)).slice(2);}
+function endCalc(){
+  var L=[];
+  END.rows.forEach(function(r){
+    var saldo=parseFloat(r.saldo_devedor)||0,parc=parseFloat(r.valor_parcela)||0;
+    if(!saldo&&!parc)return;
+    var rest=parc>0?Math.round(saldo/parc):0;
+    var cad=(r.total_parcelas!=null&&r.parcelas_pagas!=null)?(r.total_parcelas-r.parcelas_pagas):null;
+    L.push({nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,dif:(cad!==null&&Math.abs(cad-rest)>1)});
+  });
+  var tot=0,parcHoje=0,txp=0,prz=0;
+  L.forEach(function(x){tot+=x.saldo;if(x.rest>0)parcHoje+=x.parc;txp+=x.taxa*x.saldo;prz+=x.rest*x.saldo;});
+  var maxR=0;L.forEach(function(x){if(x.rest>maxR)maxR=x.rest;});
+  var serie=[];for(var m=1;m<=maxR;m++){var s=0;L.forEach(function(x){if(m<=x.rest)s+=x.parc;});serie.push(s);}
+  return {L:L,tot:tot,parcHoje:parcHoje,taxa:tot?txp/tot:0,prazo:tot?prz/tot:0,serie:serie};
+}
+function endAnaliseHTML(){
+  var C=endCalc();if(!C.L.length)return '';
+  var h='<div class="end-kpis">';
+  var sub='';
+  try{if(typeof DD!=='undefined'&&DD&&DD.recVendas&&DD.recVendas.length){var rs=0;DD.recVendas.forEach(function(v){rs+=Math.abs(v||0);});var med=rs/DD.recVendas.length;if(med>0)sub='≈ '+(C.parcHoje/med*100).toFixed(1).replace('.',',')+'% do recebimento médio de vendas (DFC)';}}catch(e){}
+  h+='<div class="end-kpi"><div class="l">Saldo devedor total</div><div class="v">'+endRm(C.tot)+'</div><div class="s">'+C.L.length+' contrato'+(C.L.length>1?'s':'')+'</div></div>';
+  h+='<div class="end-kpi"><div class="l">Parcela mensal hoje</div><div class="v">'+endRm(C.parcHoje)+'</div><div class="s">'+(sub||'soma das parcelas dos contratos em aberto')+'</div></div>';
+  h+='<div class="end-kpi"><div class="l">Taxa média ponderada</div><div class="v">'+C.taxa.toFixed(2).replace('.',',')+'% a.m.</div><div class="s">ponderada pelo saldo devedor</div></div>';
+  h+='<div class="end-kpi"><div class="l">Prazo médio restante</div><div class="v">'+Math.round(C.prazo)+' meses</div><div class="s">ponderado pelo saldo devedor</div></div></div>';
+  // saldo e custo por contrato
+  var Ls=C.L.slice().sort(function(a,b){return b.saldo-a.saldo;});
+  h+='<div class="end-sec"><h4>Saldo e custo por contrato</h4><div class="sub">Parcelas restantes estimadas pelo saldo ÷ parcela.</div><table class="end-ana"><thead><tr><th>Contrato</th><th>Saldo devedor</th><th>% do saldo</th><th>Taxa a.m.</th><th>Parcela</th><th>Parcelas restantes</th></tr></thead><tbody>';
+  Ls.forEach(function(x){h+='<tr><td>'+endEsc(x.nome)+'</td><td>'+endRm(x.saldo)+'</td><td>'+(C.tot?(x.saldo/C.tot*100).toFixed(0):0)+'%</td><td>'+x.taxa.toFixed(2).replace('.',',')+'%</td><td>'+endRm(x.parc)+'</td><td'+(x.dif?' class="end-warn" title="No cadastro: total menos pagas = '+x.cad+'"':'')+'>'+x.rest+(x.dif?' ⚠':'')+'</td></tr>';});
+  h+='<tr class="tot"><td>Total</td><td>'+endRm(C.tot)+'</td><td>100%</td><td>'+C.taxa.toFixed(2).replace('.',',')+'%</td><td>'+endRm(C.parcHoje)+'</td><td></td></tr></tbody></table></div>';
+  // por instituição + cronograma
+  var I={};C.L.forEach(function(x){I[x.inst]=(I[x.inst]||0)+x.saldo;});
+  var hi='<table class="end-ana"><thead><tr><th>Instituição</th><th>Saldo</th><th>%</th></tr></thead><tbody>';
+  Object.keys(I).sort(function(a,b){return I[b]-I[a];}).forEach(function(k){hi+='<tr><td>'+endEsc(k)+'</td><td>'+endRm(I[k])+'</td><td>'+(C.tot?(I[k]/C.tot*100).toFixed(0):0)+'%</td></tr>';});hi+='</tbody></table>';
+  h+='<div class="end-grid2"><div class="end-sec"><h4>Cronograma de parcelas</h4><div class="sub">Total de parcelas a pagar por mês, a partir do mês atual.</div><div style="height:240px"><canvas id="end-chart"></canvas></div></div><div class="end-sec"><h4>Saldo por instituição</h4><div class="sub">&nbsp;</div>'+hi+'</div></div>';
+  // alertas
+  var A=[];
+  C.L.forEach(function(x){if(x.dif)A.push('<li class="w"><b>'+endEsc(x.nome)+'</b>: o saldo ÷ parcela indica '+x.rest+' parcelas restantes, mas o cadastro (total menos pagas) indica '+x.cad+'. Confira com o banco.</li>');});
+  var maxTx=null;C.L.forEach(function(x){if(!maxTx||x.taxa>maxTx.taxa)maxTx=x;});
+  if(maxTx&&C.tot)A.push('<li>Maior taxa: <b>'+endEsc(maxTx.nome)+'</b> ('+maxTx.taxa.toFixed(2).replace('.',',')+'% a.m.), com '+(maxTx.saldo/C.tot*100).toFixed(0)+'% do saldo.</li>');
+  var ds={};C.L.forEach(function(x){if(x.rest>0)(ds[x.rest]=ds[x.rest]||[]).push(x.nome);});
+  var ks=Object.keys(ds).map(Number).sort(function(a,b){return a-b;});
+  ks.forEach(function(k){if(k>=C.serie.length)return;var antes=C.serie[k-1],depois=C.serie[k];A.push('<li>Em <b>'+endMesLabel(k)+'</b> a parcela mensal cai de '+endRm(antes)+' para '+endRm(depois)+' (fim de '+ds[k].map(endEsc).join(', ')+').</li>');});
+  if(A.length)h+='<div class="end-sec"><h4>Alertas e observações</h4><ul class="end-alerts">'+A.join('')+'</ul></div>';
+  return h;
+}
+function endGrafico(){
+  var cv=document.getElementById('end-chart');if(!cv||typeof Chart==='undefined')return;
+  try{var o=Chart.getChart(cv);if(o)o.destroy();}catch(e){}
+  var C=endCalc(),lab=C.serie.map(function(_,i){return endMesLabel(i);});
+  new Chart(cv,{type:'bar',data:{labels:lab,datasets:[{label:'Parcelas do mês',data:C.serie,backgroundColor:'#00B4D8',borderRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return endRm(c.parsed.y);}}}},scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return Math.round(v/1000)+'k';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
+}
+function endAtualizaAnalise(){var el=document.getElementById('end-analise');if(!el)return;el.innerHTML=endAnaliseHTML();endGrafico();}
+function endHTML(){
+  return '<div class="prem-intro"><b>Endividamento bancário — '+endEsc(nomeFilial())+'</b> — cadastro dos contratos de empréstimo e financiamento. Edite qualquer campo direto na tabela (salva ao sair do campo). Datas no formato dd/mm/aaaa; valores em reais; taxa em % ao mês.</div>'
+   +'<div class="orc-head"><div class="orc-status" id="end-status"></div></div>'
+   +'<div id="end-corpo"></div>';
+}
+async function initEnd(){
+  END.carregado=false;END.erro='';endDesenhar();
+  var r=await sb.from('endividamento').select('*').eq('cliente_id',clienteIdAtual()).order('data_contratacao',{ascending:true}).order('id',{ascending:true});
+  if(r.error){END.erro='Não foi possível carregar o endividamento (a tabela "endividamento" precisa existir no Supabase).';console.error(r.error);END.rows=[];}
+  else END.rows=r.data||[];
+  END.carregado=true;endDesenhar();
+}
+function endDesenhar(){
+  var el=document.getElementById('end-corpo');if(!el)return;
+  if(!END.carregado){el.innerHTML='<div class="prem-intro">Carregando…</div>';return;}
+  if(END.erro){el.innerHTML='<div class="prem-intro" style="color:#E88">'+END.erro+'</div>';return;}
+  var h='<div id="end-analise">'+endAnaliseHTML()+'</div><div class="end-wrap"><table class="end-tbl"><thead><tr>';
+  END_COLS.forEach(function(c){h+='<th style="width:'+c[3]+'px">'+c[1]+'</th>';});
+  h+='<th style="width:34px"></th></tr></thead><tbody>';
+  if(!END.rows.length)h+='<tr><td colspan="'+(END_COLS.length+1)+'" style="text-align:center;color:#8BA0B0;padding:18px">Nenhuma dívida cadastrada. Use o botão abaixo para adicionar.</td></tr>';
+  END.rows.forEach(function(r){
+    h+='<tr data-id="'+r.id+'">';
+    END_COLS.forEach(function(c){
+      h+='<td><input class="orc-in'+(c[2]==='t'?' end-l':'')+'" data-f="'+c[0]+'" data-k="'+c[2]+'" value="'+endEsc(endFmt(c[2],r[c[0]]))+'" onfocus="this.select()" onchange="endSalvar(this)"'+(c[2]==='t'?' style="text-align:left"':'')+'></td>';
+    });
+    h+='<td><button class="end-del" title="Excluir esta dívida" onclick="endExcluir('+r.id+')">✕</button></td></tr>';
+  });
+  h+='</tbody></table></div><button class="end-add" onclick="endAdd()">+ Adicionar dívida</button>';
+  el.innerHTML=h;endGrafico();
+}
+function endStatus(msg,err){var s=document.getElementById('end-status');if(s)s.innerHTML=err?'<span style="color:#E88">'+msg+'</span>':msg;}
+async function endSalvar(inp){
+  var tr=inp.closest('tr'),id=parseInt(tr.getAttribute('data-id')),f=inp.getAttribute('data-f'),k=inp.getAttribute('data-k');
+  var row=END.rows.filter(function(x){return x.id===id;})[0];if(!row)return;
+  var p=endParse(k,inp.value);
+  if(!p.ok){inp.value=endFmt(k,row[f]);endStatus(k==='d'?'Data inválida — use dd/mm/aaaa.':'Valor inválido.',true);return;}
+  var upd={};upd[f]=p.v;upd.updated_at=new Date().toISOString();
+  var r=await sb.from('endividamento').update(upd).eq('id',id).eq('cliente_id',clienteIdAtual());
+  if(r.error){endStatus('Erro ao salvar: '+(r.error.message||r.error),true);return;}
+  row[f]=p.v;inp.value=endFmt(k,p.v);endStatus('✓ Salvo');endAtualizaAnalise();
+}
+async function endAdd(){
+  var r=await sb.from('endividamento').insert({cliente_id:clienteIdAtual()}).select();
+  if(r.error||!r.data||!r.data.length){endStatus('Erro ao adicionar: '+((r.error&&r.error.message)||'sem retorno'),true);return;}
+  END.rows.push(r.data[0]);endDesenhar();endStatus('✓ Linha adicionada');
+  var ins=document.querySelectorAll('#end-corpo tbody tr:last-child input');if(ins.length)ins[0].focus();
+}
+async function endExcluir(id){
+  var row=END.rows.filter(function(x){return x.id===id;})[0];if(!row)return;
+  if(!confirm('Excluir a dívida '+(row.contrato||'(sem número)')+'?'))return;
+  var r=await sb.from('endividamento').delete().eq('id',id).eq('cliente_id',clienteIdAtual());
+  if(r.error){endStatus('Erro ao excluir: '+(r.error.message||r.error),true);return;}
+  END.rows=END.rows.filter(function(x){return x.id!==id;});endDesenhar();endStatus('✓ Excluída');
+}
+
+
 function trocarFilial(f){
   var p = new URLSearchParams(window.location.search);
   p.set('filial', f);
@@ -986,7 +1169,7 @@ function doLogout(){sb.auth.signOut().then(function(){window.location.href='/cli
 var periods={inicio:'',vendas:'Jan \u2013 Mar 2026',dre:'Jan \u2013 Mar 2026',dfc:'Jan \u2013 Abr 2026',margem:'Jan \u2013 Abr 2026',estoque:'',simulador:'Simula\u00e7\u00e3o',projecao:'Set/26 \u2013 Dez/29',orcamento:'Planejamento di\u00e1rio e mensal',premorc:'Cen\u00e1rios e premissas',metas:'Franqueador, franqueado, realista e realizado'};
 function setPage(page,el){document.querySelectorAll('.nav-item').forEach(function(i){i.classList.remove('active');});el.classList.add('active');renderPage(page);}
 function renderPage(page){
-  var titles={inicio:'In\u00edcio',vendas:'Vendas',margem:'Margem / Rentabilidade',dre:'DRE \u2014 Demonstrativo de Resultado',dfc:'DFC \u2014 Fluxo de Caixa',projecao:'Proje\u00e7\u00e3o DFC \u2014 3 anos',orcamento:'Or\u00e7amento',premorc:'Or\u00e7amento \u2014 Premissas',dreorc:'Or\u00e7amento \u2014 DRE Or\u00e7ado',metas:'Or\u00e7amento \u2014 Metas',estoque:'Estoque \u2014 Sugest\u00e3o de Pedido',produtos:'An\u00e1lise de Produtos',simulador:'Simulador'};
+  var titles={inicio:'In\u00edcio',vendas:'Vendas',margem:'Margem / Rentabilidade',dre:'DRE \u2014 Demonstrativo de Resultado',dfc:'DFC \u2014 Fluxo de Caixa',projecao:'Proje\u00e7\u00e3o DFC \u2014 3 anos',endividamento:'Endividamento Banc\u00e1rio',orcamento:'Or\u00e7amento',premorc:'Or\u00e7amento \u2014 Premissas',dreorc:'Or\u00e7amento \u2014 DRE Or\u00e7ado',metas:'Or\u00e7amento \u2014 Metas',estoque:'Estoque \u2014 Sugest\u00e3o de Pedido',produtos:'An\u00e1lise de Produtos',simulador:'Simulador'};
   document.getElementById('topbarTitle').textContent=titles[page]||page;
   document.getElementById('topbarPeriod').textContent=periods[page]||'2026';
   var c=document.getElementById('content');
@@ -1001,6 +1184,7 @@ function renderPage(page){
   else if(page==='orcamento'){c.innerHTML=orcHTML();initOrcamento();}
   else if(page==='dreorc'){c.innerHTML=dreoPageHTML();initDreOrc();}
   else if(page==='projecao'){c.innerHTML=projecaoHTML();initProjecao();}
+  else if(page==='endividamento'){c.innerHTML=endHTML();initEnd();}
   else if(page==='estoque'){c.innerHTML=estoqueHTML();initEstoque();}
   else if(page==='produtos'){c.innerHTML=produtosHTML();document.getElementById('topbarPeriod').textContent=periods.produtos||'';setTimeout(initProdutos,80);}
   else{c.innerHTML='<div class="coming-soon"><div class="cs-icon">\uD83D\uDD12</div><h2>'+titles[page]+'</h2><p>Em desenvolvimento.</p><span class="cs-badge">Em breve</span></div>';}
