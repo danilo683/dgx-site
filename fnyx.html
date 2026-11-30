@@ -4722,8 +4722,8 @@ function endCalc(){
   END.rows.forEach(function(r){
     var saldo=parseFloat(r.saldo_devedor)||0,parc=parseFloat(r.valor_parcela)||0;
     if(!saldo&&!parc)return;
-    var rest=parc>0?Math.round(saldo/parc):0;
     var cad=(r.total_parcelas!=null&&r.parcelas_pagas!=null)?(r.total_parcelas-r.parcelas_pagas):null;
+    var rest=(cad!==null&&cad>0)?cad:(parc>0?Math.round(saldo/parc):0);
     L.push({nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,dif:(cad!==null&&Math.abs(cad-rest)>1)});
   });
   var tot=0,parcHoje=0,txp=0,prz=0;
