@@ -953,13 +953,20 @@ function endCalc(){
     if(!saldo&&!parc)return;
     var cad=(r.total_parcelas!=null&&r.parcelas_pagas!=null)?(r.total_parcelas-r.parcelas_pagas):null;
     var rest=(cad!==null&&cad>0)?cad:(parc>0?Math.round(saldo/parc):0);
-    L.push({nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,car:Math.max(0,(parseInt(r.carencia_meses)||0)-(parseInt(r.parcelas_pagas)||0)),jur:saldo*(parseFloat(r.taxa_am)||0)/100,dif:(cad!==null&&Math.abs(cad-rest)>1)});
+    L.push({c:String(r.contrato||''),nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,car:Math.max(0,(parseInt(r.carencia_meses)||0)-(parseInt(r.parcelas_pagas)||0)),jur:saldo*(parseFloat(r.taxa_am)||0)/100,dif:(cad!==null&&Math.abs(cad-rest)>1)});
   });
   var tot=0,parcHoje=0,txp=0,prz=0;
   L.forEach(function(x){tot+=x.saldo;if(x.rest>0)parcHoje+=(x.car>0?x.jur:x.parc);txp+=x.taxa*x.saldo;prz+=x.rest*x.saldo;});
   var maxR=0;L.forEach(function(x){if(x.rest>maxR)maxR=x.rest;});
   var serie=[];for(var m=1;m<=maxR;m++){var s=0;L.forEach(function(x){if(m<=x.rest)s+=(m<=x.car?x.jur:x.parc);});serie.push(s);}
-  return {L:L,tot:tot,parcHoje:parcHoje,taxa:tot?txp/tot:0,prazo:tot?prz/tot:0,serie:serie};
+  var real={};ENDP.forEach(function(p){(real[p.contrato]=real[p.contrato]||[]).push(p);});
+  var nw=new Date(),base=nw.getFullYear()*12+nw.getMonth(),P=[],J=[],O=[];
+  function add(a,i,v){while(a.length<=i)a.push(0);a[i]+=v;}
+  L.forEach(function(x){
+    if(real[x.c]){real[x.c].forEach(function(p){var mm=String(p.vencimento).match(/^(\d{4})-(\d{2})/);if(!mm)return;var off=parseInt(mm[1])*12+parseInt(mm[2])-1-base;if(off<0)return;add(P,off,parseFloat(p.amortizacao)||0);add(J,off,parseFloat(p.juros)||0);});}
+    else{for(var m=1;m<=x.rest;m++){if(m<=x.car)add(J,m-1,x.jur);else add(O,m-1,x.parc);}}
+  });
+  return {L:L,tot:tot,parcHoje:parcHoje,taxa:tot?txp/tot:0,prazo:tot?prz/tot:0,serie:serie,P:P,J:J,O:O};
 }
 function endAnaliseHTML(){
   var C=endCalc();if(!C.L.length)return '';
@@ -995,8 +1002,13 @@ function endAnaliseHTML(){
 function endGrafico(){
   var cv=document.getElementById('end-chart');if(!cv||typeof Chart==='undefined')return;
   try{var o=Chart.getChart(cv);if(o)o.destroy();}catch(e){}
-  var C=endCalc(),lab=C.serie.map(function(_,i){return endMesLabel(i);});
-  new Chart(cv,{type:'bar',data:{labels:lab,datasets:[{label:'Parcelas do mês',data:C.serie,backgroundColor:'#00B4D8',borderRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return endRm(c.parsed.y);}}}},scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return Math.round(v/1000)+'k';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
+  var C=endCalc(),n=Math.max(C.P.length,C.J.length,C.O.length),lab=[],P=[],J=[],O=[];
+  for(var i=0;i<n;i++){lab.push(endMesLabel(i));P.push(C.P[i]||0);J.push(C.J[i]||0);O.push(C.O[i]||0);}
+  var ds=[];
+  if(P.some(Boolean))ds.push({label:'Principal',data:P,backgroundColor:'#00B4D8',borderRadius:2,stack:'p'});
+  if(J.some(Boolean))ds.push({label:'Juros',data:J,backgroundColor:'#A78BFA',borderRadius:2,stack:'p'});
+  if(O.some(Boolean))ds.push({label:P.some(Boolean)||J.some(Boolean)?'Parcela (sem detalhamento)':'Parcelas do mês',data:O,backgroundColor:'#5B7A99',borderRadius:2,stack:'p'});
+  new Chart(cv,{type:'bar',data:{labels:lab,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:ds.length>1,labels:{color:'#8BA0B0',font:{size:11},boxWidth:12}},tooltip:{callbacks:{label:function(c){return c.dataset.label+': '+endRm(c.parsed.y);}}}},scales:{x:{stacked:true,ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return Math.round(v/1000)+'k';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
 }
 function endAtualizaAnalise(){var el=document.getElementById('end-analise');if(!el)return;el.innerHTML=endAnaliseHTML();endGrafico();}
 
