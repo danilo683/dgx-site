@@ -909,6 +909,7 @@ function renderPage(page){
 // ══════════════════════════════════════════════
 function endNum(s){s=String(s||'').trim();if(!s)return null;var neg=s.indexOf('-')>=0;s=s.replace(/[^0-9,]/g,'').replace(',','.');var x=parseFloat(s);if(isNaN(x))return null;return neg?-x:x;}
 var END={rows:[],carregado:false,erro:''};
+var ENDP=[];
 var END_COLS=[
  ['contrato','Número do contrato','t',120],['instituicao','Instituição Financeira','t',110],['tipo','Tipo de contrato','t',140],
  ['data_contratacao','Data contratação','d',96],['valor_contratado','Valor contratado','m',108],['total_parcelas','Total parcelas','i',66],
@@ -998,6 +999,31 @@ function endGrafico(){
   new Chart(cv,{type:'bar',data:{labels:lab,datasets:[{label:'Parcelas do mês',data:C.serie,backgroundColor:'#00B4D8',borderRadius:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return endRm(c.parsed.y);}}}},scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return Math.round(v/1000)+'k';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
 }
 function endAtualizaAnalise(){var el=document.getElementById('end-analise');if(!el)return;el.innerHTML=endAnaliseHTML();endGrafico();}
+
+// ── Principal x juros pelo cronograma do banco (tabela endividamento_parcelas) ──
+function endDataBr(d){var m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:'';}
+function endParcHTML(){
+  if(!ENDP.length)return '';
+  var G={},ord=[];
+  ENDP.forEach(function(p){if(!G[p.contrato]){G[p.contrato]=[];ord.push(p.contrato);}G[p.contrato].push(p);});
+  var h='';
+  ord.forEach(function(k){
+    var L=G[k],Y={},anos=[],tp=0,ta=0,tj=0;
+    L.forEach(function(p){
+      var a=String(p.vencimento).slice(0,4),v=parseFloat(p.valor_parcela)||0,am=parseFloat(p.amortizacao)||0,j=parseFloat(p.juros)||0;
+      if(!Y[a]){Y[a]={p:0,a:0,j:0,n:0};anos.push(a);}
+      Y[a].p+=v;Y[a].a+=am;Y[a].j+=j;Y[a].n++;tp+=v;ta+=am;tj+=j;
+    });
+    h+='<div class="end-sec"><h4>Principal x juros — contrato '+endEsc(k)+'</h4><div class="sub">Cronograma de pagamento informado pelo banco, por vencimento. Os juros são o valor para lançar como despesa financeira no DRE; o principal é amortização da dívida (não passa pelo resultado).</div>';
+    h+='<table class="end-ana"><thead><tr><th>Ano</th><th>Parcelas</th><th>Total pago</th><th>Principal</th><th>Juros</th><th>% juros</th></tr></thead><tbody>';
+    anos.forEach(function(a){var y=Y[a];h+='<tr><td>'+a+'</td><td>'+y.n+'</td><td>'+endRm(y.p)+'</td><td>'+endRm(y.a)+'</td><td>'+endRm(y.j)+'</td><td>'+(y.p?(y.j/y.p*100).toFixed(0):0)+'%</td></tr>';});
+    h+='<tr class="tot"><td>Total</td><td>'+L.length+'</td><td>'+endRm(tp)+'</td><td>'+endRm(ta)+'</td><td>'+endRm(tj)+'</td><td>'+(tp?(tj/tp*100).toFixed(0):0)+'%</td></tr></tbody></table>';
+    h+='<details style="margin-top:12px"><summary style="cursor:pointer;color:#00B4D8;font-size:12.5px">Ver parcela a parcela</summary><table class="end-ana" style="margin-top:8px"><thead><tr><th>Nº</th><th>Vencimento</th><th>Total</th><th>Principal</th><th>Juros</th><th>Saldo após</th></tr></thead><tbody>';
+    L.forEach(function(p){h+='<tr><td>'+p.numero+'</td><td>'+endDataBr(p.vencimento)+'</td><td>'+endRm(parseFloat(p.valor_parcela)||0)+'</td><td>'+endRm(parseFloat(p.amortizacao)||0)+'</td><td>'+endRm(parseFloat(p.juros)||0)+'</td><td>'+endRm(parseFloat(p.saldo_devedor_apos)||0)+'</td></tr>';});
+    h+='</tbody></table></details></div>';
+  });
+  return h;
+}
 function endHTML(){
   return '<div class="prem-intro"><b>Endividamento bancário</b> — cadastro dos contratos de empréstimo e financiamento. Edite qualquer campo direto na tabela (salva ao sair do campo). Datas no formato dd/mm/aaaa; valores em reais; taxa em % ao mês.</div>'
    +'<div class="orc-head"><div class="orc-status" id="end-status"></div></div>'
@@ -1008,13 +1034,14 @@ async function initEnd(){
   var r=await sb.from('endividamento').select('*').eq('cliente_id',clienteIdAtual()).order('data_contratacao',{ascending:true}).order('id',{ascending:true});
   if(r.error){END.erro='Não foi possível carregar o endividamento (a tabela "endividamento" precisa existir no Supabase).';console.error(r.error);END.rows=[];}
   else END.rows=r.data||[];
+  try{var rp=await sb.from('endividamento_parcelas').select('*').eq('cliente_id',clienteIdAtual()).order('vencimento',{ascending:true}).order('numero',{ascending:true});ENDP=(rp.error?[]:(rp.data||[]));}catch(e){ENDP=[];}
   END.carregado=true;endDesenhar();
 }
 function endDesenhar(){
   var el=document.getElementById('end-corpo');if(!el)return;
   if(!END.carregado){el.innerHTML='<div class="prem-intro">Carregando…</div>';return;}
   if(END.erro){el.innerHTML='<div class="prem-intro" style="color:#E88">'+END.erro+'</div>';return;}
-  var h='<div id="end-analise">'+endAnaliseHTML()+'</div><div class="end-wrap"><table class="end-tbl"><thead><tr>';
+  var h='<div id="end-analise">'+endAnaliseHTML()+'</div>'+endParcHTML()+'<div class="end-wrap"><table class="end-tbl"><thead><tr>';
   END_COLS.forEach(function(c){h+='<th style="width:'+c[3]+'px">'+c[1]+'</th>';});
   h+='<th style="width:34px"></th></tr></thead><tbody>';
   if(!END.rows.length)h+='<tr><td colspan="'+(END_COLS.length+1)+'" style="text-align:center;color:#8BA0B0;padding:18px">Nenhuma dívida cadastrada. Use o botão abaixo para adicionar.</td></tr>';
