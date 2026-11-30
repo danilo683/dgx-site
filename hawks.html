@@ -667,12 +667,12 @@ function endCalc(){
     if(!saldo&&!parc)return;
     var cad=(r.total_parcelas!=null&&r.parcelas_pagas!=null)?(r.total_parcelas-r.parcelas_pagas):null;
     var rest=(cad!==null&&cad>0)?cad:(parc>0?Math.round(saldo/parc):0);
-    L.push({nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,dif:(cad!==null&&Math.abs(cad-rest)>1)});
+    L.push({nome:((r.instituicao||'')+' '+(r.contrato||'')).trim()||'(sem nome)',inst:(r.instituicao||'Sem instituição').trim(),saldo:saldo,parc:parc,taxa:parseFloat(r.taxa_am)||0,rest:rest,cad:cad,car:Math.max(0,(parseInt(r.carencia_meses)||0)-(parseInt(r.parcelas_pagas)||0)),jur:saldo*(parseFloat(r.taxa_am)||0)/100,dif:(cad!==null&&Math.abs(cad-rest)>1)});
   });
   var tot=0,parcHoje=0,txp=0,prz=0;
-  L.forEach(function(x){tot+=x.saldo;if(x.rest>0)parcHoje+=x.parc;txp+=x.taxa*x.saldo;prz+=x.rest*x.saldo;});
+  L.forEach(function(x){tot+=x.saldo;if(x.rest>0)parcHoje+=(x.car>0?x.jur:x.parc);txp+=x.taxa*x.saldo;prz+=x.rest*x.saldo;});
   var maxR=0;L.forEach(function(x){if(x.rest>maxR)maxR=x.rest;});
-  var serie=[];for(var m=1;m<=maxR;m++){var s=0;L.forEach(function(x){if(m<=x.rest)s+=x.parc;});serie.push(s);}
+  var serie=[];for(var m=1;m<=maxR;m++){var s=0;L.forEach(function(x){if(m<=x.rest)s+=(m<=x.car?x.jur:x.parc);});serie.push(s);}
   return {L:L,tot:tot,parcHoje:parcHoje,taxa:tot?txp/tot:0,prazo:tot?prz/tot:0,serie:serie};
 }
 function endAnaliseHTML(){
@@ -699,6 +699,7 @@ function endAnaliseHTML(){
   C.L.forEach(function(x){if(x.dif)A.push('<li class="w"><b>'+endEsc(x.nome)+'</b>: o saldo ÷ parcela indica '+x.rest+' parcelas restantes, mas o cadastro (total menos pagas) indica '+x.cad+'. Confira com o banco.</li>');});
   var maxTx=null;C.L.forEach(function(x){if(!maxTx||x.taxa>maxTx.taxa)maxTx=x;});
   if(maxTx&&C.tot)A.push('<li>Maior taxa: <b>'+endEsc(maxTx.nome)+'</b> ('+maxTx.taxa.toFixed(2).replace('.',',')+'% a.m.), com '+(maxTx.saldo/C.tot*100).toFixed(0)+'% do saldo.</li>');
+  C.L.forEach(function(x){if(x.car>0&&x.car<C.serie.length)A.push('<li>Em <b>'+endMesLabel(x.car)+'</b> termina a carência de <b>'+endEsc(x.nome)+'</b>: a parcela mensal sobe de '+endRm(C.serie[x.car-1])+' para '+endRm(C.serie[x.car])+' (começa a amortização do principal; até lá paga só juros, estimados em '+endRm(x.jur)+' por mês).</li>');});
   var ds={};C.L.forEach(function(x){if(x.rest>0)(ds[x.rest]=ds[x.rest]||[]).push(x.nome);});
   var ks=Object.keys(ds).map(Number).sort(function(a,b){return a-b;});
   ks.forEach(function(k){if(k>=C.serie.length)return;var antes=C.serie[k-1],depois=C.serie[k];A.push('<li>Em <b>'+endMesLabel(k)+'</b> a parcela mensal cai de '+endRm(antes)+' para '+endRm(depois)+' (fim de '+ds[k].map(endEsc).join(', ')+').</li>');});
