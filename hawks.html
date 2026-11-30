@@ -751,6 +751,76 @@ function endParcHTML(){
   });
   return h;
 }
+
+// ── Juros do cronograma no DRE Orçado + gráfico Dívida/EBITDA (só Hawks) ──
+async function endCarregarTudo(){
+  var cid=clienteIdAtual();
+  var r=await sb.from('endividamento').select('*').eq('cliente_id',cid);END.rows=r.error?[]:(r.data||[]);
+  var rp=await sb.from('endividamento_parcelas').select('*').eq('cliente_id',cid).order('vencimento',{ascending:true}).order('numero',{ascending:true});ENDP=rp.error?[]:(rp.data||[]);
+}
+// Juros bancários do ano pelo cronograma do banco (por mês de vencimento), negativos como as demais despesas do DRE Orçado.
+// Só vale se TODOS os contratos com saldo têm cronograma; senão devolve {falta:[...]} e o DRE mantém a média do realizado.
+function endJurosAno(ano){
+  var cs=END.rows.filter(function(x){return (parseFloat(x.saldo_devedor)||0)>0;});
+  if(!cs.length)return null;
+  var tem={};ENDP.forEach(function(p){tem[String(p.contrato)]=1;});
+  var falta=cs.filter(function(x){return !tem[String(x.contrato||'')];});
+  if(falta.length)return {falta:falta.map(function(x){return ((x.instituicao||'')+' '+(x.contrato||'')).trim()||'(sem nome)';})};
+  var a=dreoZ();
+  ENDP.forEach(function(p){var m=String(p.vencimento).match(/^(\d{4})-(\d{2})/);if(m&&parseInt(m[1])===ano)a[parseInt(m[2])-1]-=(parseFloat(p.juros)||0);});
+  return {arr:a.map(function(x){return Math.round(x*100)/100;})};
+}
+var DXE={tok:0};
+function endDxeHTML(){
+  if(!ENDP.length)return '';
+  return '<div class="end-sec"><h4>Dívida bancária ÷ EBITDA (12 meses) — '+endEsc(nomeFilial())+'</h4><div class="sub" id="end-dxe-sub">Calculando…</div><div style="height:260px"><canvas id="end-dxe"></canvas></div></div>';
+}
+async function endDxeInit(){
+  if(!ENDP.length)return;
+  var tok=++DXE.tok,sub=document.getElementById('end-dxe-sub');
+  try{
+    if(!PREM.carregado)await initPremOrc();
+    if(!META.carregado)await initMetas();
+    var cid=clienteIdAtual(),anos=[2027,2028,2029,2030,2031],Sv={},from=0,ps=1000;
+    while(true){
+      var r=await sb.from('orcamento_dre').select('ano,mes,codigo,valor').eq('cliente_id',cid).in('ano',anos).range(from,from+ps-1);
+      if(r.error)throw r.error;
+      (r.data||[]).forEach(function(x){var y=Sv[x.ano]||(Sv[x.ano]={}),a=y[x.codigo]||(y[x.codigo]=dreoZ());a[x.mes-1]=parseFloat(x.valor);});
+      if((r.data||[]).length<ps)break;from+=ps;
+    }
+    var EB={},calc=[];
+    anos.forEach(function(a){
+      var v=Sv[a];
+      if(!v){v=dreoCalcular('base',a).v;calc.push(a);}
+      var R=dreoResumo(v).R2||dreoZ();
+      for(var m=0;m<12;m++)EB[a*12+m]=R[m];
+    });
+    var ML=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    var G={};ENDP.forEach(function(p){(G[p.contrato]=G[p.contrato]||[]).push(p);});
+    function divida(k){
+      var t=0;
+      Object.keys(G).forEach(function(c){
+        var L=G[c],s=0,ini=0,ult=null;
+        L.forEach(function(p){ini+=parseFloat(p.amortizacao)||0;var m=String(p.vencimento).match(/^(\d{4})-(\d{2})/),kk=parseInt(m[1])*12+parseInt(m[2])-1;if(kk<=k)ult=p;});
+        s=ult?(parseFloat(ult.saldo_devedor_apos)||0):ini;t+=s;
+      });
+      return t;
+    }
+    var lastK=0;ENDP.forEach(function(p){var m=String(p.vencimento).match(/^(\d{4})-(\d{2})/),kk=parseInt(m[1])*12+parseInt(m[2])-1;if(kk>lastK)lastK=kk;});
+    var lab=[],val=[],sem=0;
+    for(var k=2027*12+11;k<=lastK;k++){
+      var ltm=0,ok=true;
+      for(var j=k-11;j<=k;j++){if(EB[j]===undefined){ok=false;break;}ltm+=EB[j];}
+      lab.push(ML[k%12]+'/'+String(Math.floor(k/12)).slice(2));
+      if(ok&&ltm>0)val.push(Math.round(divida(k)/ltm*100)/100);else{val.push(null);sem++;}
+    }
+    if(tok!==DXE.tok)return;
+    var cv=document.getElementById('end-dxe');if(!cv||typeof Chart==='undefined')return;
+    try{var o=Chart.getChart(cv);if(o)o.destroy();}catch(e){}
+    new Chart(cv,{type:'line',data:{labels:lab,datasets:[{label:'Dívida bancária ÷ EBITDA 12m',data:val,borderColor:'#00B4D8',backgroundColor:'rgba(0,180,216,.15)',pointRadius:2,tension:.25,spanGaps:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.parsed.y===null?'EBITDA 12m não positivo':c.parsed.y.toFixed(2).replace('.',',')+'x';}}}},scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return String(v).replace('.',',')+'x';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
+    if(sub)sub.innerHTML='Saldo devedor do cronograma do banco ÷ EBITDA dos 12 meses até cada mês, no DRE Orçado de '+endEsc(nomeFilial())+'. A linha começa em dez/2027, primeiro mês com 12 meses de EBITDA orçado.'+(calc.length?' Anos sem DRE orçado gravado ('+calc.join(', ')+') usam o cálculo do cenário base.':'')+(sem?' '+sem+' mês(es) sem ponto: EBITDA de 12 meses zerado ou negativo.':'');
+  }catch(e){console.error(e);if(sub&&tok===DXE.tok)sub.innerHTML='<span style="color:#E88">Não foi possível calcular o indicador: '+endEsc(e&&e.message||e)+'</span>';}
+}
 function endHTML(){
   return '<div class="prem-intro"><b>Endividamento bancário — '+endEsc(nomeFilial())+'</b> — cadastro dos contratos de empréstimo e financiamento. Edite qualquer campo direto na tabela (salva ao sair do campo). Datas no formato dd/mm/aaaa; valores em reais; taxa em % ao mês.</div>'
    +'<div class="orc-head"><div class="orc-status" id="end-status"></div></div>'
@@ -768,7 +838,7 @@ function endDesenhar(){
   var el=document.getElementById('end-corpo');if(!el)return;
   if(!END.carregado){el.innerHTML='<div class="prem-intro">Carregando…</div>';return;}
   if(END.erro){el.innerHTML='<div class="prem-intro" style="color:#E88">'+END.erro+'</div>';return;}
-  var h='<div id="end-analise">'+endAnaliseHTML()+'</div>'+endParcHTML()+'<div class="end-wrap"><table class="end-tbl"><thead><tr>';
+  var h='<div id="end-analise">'+endAnaliseHTML()+'</div>'+endParcHTML()+(typeof endDxeHTML==='function'?endDxeHTML():'')+'<div class="end-wrap"><table class="end-tbl"><thead><tr>';
   END_COLS.forEach(function(c){h+='<th style="width:'+c[3]+'px">'+c[1]+'</th>';});
   h+='<th style="width:34px"></th></tr></thead><tbody>';
   if(!END.rows.length)h+='<tr><td colspan="'+(END_COLS.length+1)+'" style="text-align:center;color:#8BA0B0;padding:18px">Nenhuma dívida cadastrada. Use o botão abaixo para adicionar.</td></tr>';
@@ -780,7 +850,7 @@ function endDesenhar(){
     h+='<td><button class="end-del" title="Excluir esta dívida" onclick="endExcluir('+r.id+')">✕</button></td></tr>';
   });
   h+='</tbody></table></div><button class="end-add" onclick="endAdd()">+ Adicionar dívida</button>';
-  el.innerHTML=h;endGrafico();
+  el.innerHTML=h;endGrafico();if(typeof endDxeInit==='function')endDxeInit();
 }
 function endStatus(msg,err){var s=document.getElementById('end-status');if(s)s.innerHTML=err?'<span style="color:#E88">'+msg+'</span>':msg;}
 async function endSalvar(inp){
@@ -6621,13 +6691,16 @@ function dreoCalcular(cen,ano){
   }
   if(!V.RB.some(function(x){return x;}))aviso.push('Não há meta de sell-through para '+ano+' (Orçamento → Metas): a Receita Bruta ficou zerada.');
   if(!C.n)aviso.push('Não há meses fechados com despesas no DRE realizado: as despesas ficaram zeradas.');
+  var SJ=endJurosAno(ano);
+  if(SJ&&SJ.arr)aviso.push('Juros Bancários (14.3.5) projetados pelo cronograma de parcelas do banco, no mês do vencimento (Endividamento).');
+  if(SJ&&SJ.falta)aviso.push('Contrato(s) sem cronograma carregado ('+SJ.falta.join(', ')+'): Juros Bancários (14.3.5) mantidos pela média do DRE realizado.');
   dreoFolhas().forEach(function(f){
     var k=dreoKind(f.top),arr=dreoZ(),tem=false;
     for(var i=0;i<12;i++){var x=0;
       if(k==='var')x=(C.rate[f.codigo]||0)*RL[i];
       else if(k==='fix')x=(C.avg[f.codigo]||0)*inf;
       else if(k==='dep')x=-P.dep;
-      else if(k==='fin')x=DREO_JUROS[f.codigo]?(C.avg[f.codigo]||0):0;
+      else if(k==='fin')x=(f.codigo==='14.3.5'&&SJ&&SJ.arr)?SJ.arr[i]:(DREO_JUROS[f.codigo]?(C.avg[f.codigo]||0):0);
       arr[i]=r2(x);if(arr[i])tem=true;}
     if(tem)V[f.codigo]=arr;
   });
@@ -6794,6 +6867,7 @@ async function dreoPrevia(){
   var el=document.getElementById('dreo-prev');el.innerHTML='<div class="imp-p">Carregando metas e premissas…</div>';
   if(!PREM.carregado)await initPremOrc();
   if(!META.carregado)await initMetas();
+  try{await endCarregarTudo();}catch(e){console.error(e);}
   var cen=document.getElementById('dreo-cen').value,G=dreoCalcular(cen,DREO.ano);DREO.ger=G;
   var S=dreoResumo(G.v),f=function(x){return x?Math.round(x).toLocaleString('pt-BR'):'—';},h='';
   G.aviso.forEach(function(a){h+='<div class="imp-warn" style="margin-bottom:.4rem">'+a+'</div>';});
