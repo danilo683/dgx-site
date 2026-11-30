@@ -790,7 +790,7 @@ function endEbitdaReal(){
 var DXE={tok:0};
 function endDxeHTML(){
   if(!ENDP.length)return '';
-  return '<div class="end-sec"><h4>Dívida bancária ÷ EBITDA (12 meses) — '+endEsc(nomeFilial())+'</h4><div class="sub" id="end-dxe-sub">Calculando…</div><div style="height:260px"><canvas id="end-dxe"></canvas></div></div>';
+  return '<div class="end-sec"><h4>Dívida bancária ÷ EBITDA (12 meses) — '+endEsc(nomeFilial())+'</h4><div class="sub" id="end-dxe-sub">Calculando…</div><div id="end-dxe-leg" style="font-size:11.5px;color:#9FB4C6;margin-bottom:6px"></div><div style="height:260px"><canvas id="end-dxe"></canvas></div></div>';
 }
 async function endDxeInit(){
   if(!ENDP.length)return;
@@ -826,19 +826,35 @@ async function endDxeInit(){
       return t;
     }
     var lastK=0;ENDP.forEach(function(p){var m=String(p.vencimento).match(/^(\d{4})-(\d{2})/),kk=parseInt(m[1])*12+parseInt(m[2])-1;if(kk>lastK)lastK=kk;});
-    var lab=[],val=[],sem=0;
+    var lab=[],val=[],cat=[],nR=[],ebl=[],dv=[],sem=0;
     for(var k=2026*12+10;k<=lastK;k++){
-      var ltm=0,ok=true;
-      for(var j=k-11;j<=k;j++){if(EB[j]===undefined){ok=false;break;}ltm+=EB[j];}
+      var ltm=0,ok=true,nr=0;
+      for(var j=k-11;j<=k;j++){if(EB[j]===undefined){ok=false;break;}ltm+=EB[j];if(RE[j]!==undefined)nr++;}
       lab.push(ML[k%12]+'/'+String(Math.floor(k/12)).slice(2));
-      if(ok&&ltm>0)val.push(Math.round(divida(k)/ltm*100)/100);else{val.push(null);sem++;}
+      var d=divida(k);dv.push(d);ebl.push(ok?ltm:null);nR.push(ok?nr:0);cat.push(!ok?'':(nr===12?'r':(nr===0?'o':'m')));
+      if(ok&&ltm>0)val.push(Math.round(d/ltm*100)/100);else{val.push(null);sem++;}
     }
     var i0=0;while(i0<val.length&&val[i0]===null)i0++;
-    lab=lab.slice(i0);val=val.slice(i0);sem=val.filter(function(x){return x===null;}).length;
+    lab=lab.slice(i0);val=val.slice(i0);cat=cat.slice(i0);nR=nR.slice(i0);ebl=ebl.slice(i0);dv=dv.slice(i0);sem=val.filter(function(x){return x===null;}).length;
     if(tok!==DXE.tok)return;
     var cv=document.getElementById('end-dxe');if(!cv||typeof Chart==='undefined')return;
     try{var o=Chart.getChart(cv);if(o)o.destroy();}catch(e){}
-    new Chart(cv,{type:'line',data:{labels:lab,datasets:[{label:'Dívida bancária ÷ EBITDA 12m',data:val,borderColor:'#00B4D8',backgroundColor:'rgba(0,180,216,.15)',pointRadius:2,tension:.25,spanGaps:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.parsed.y===null?'EBITDA 12m não positivo':c.parsed.y.toFixed(2).replace('.',',')+'x';}}}},scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return String(v).replace('.',',')+'x';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
+    var AZ='#00B4D8',FUNDO='#0F1E30';
+    var fx=function(v){return v.toFixed(2).replace('.',',')+'x';};
+    new Chart(cv,{type:'line',data:{labels:lab,datasets:[{label:'Dívida bancária ÷ EBITDA 12m',data:val,borderColor:AZ,backgroundColor:'rgba(0,180,216,.12)',borderWidth:2.5,tension:.25,spanGaps:false,
+      pointRadius:4,pointBorderWidth:2,pointBorderColor:AZ,
+      pointBackgroundColor:function(c){var t=cat[c.dataIndex];return t==='r'?AZ:(t==='m'?'rgba(0,180,216,.45)':FUNDO);},
+      segment:{borderDash:function(c){var t=cat[c.p1DataIndex];return t==='r'?undefined:(t==='m'?[8,4]:[2,4]);},borderWidth:function(c){return cat[c.p1DataIndex]==='r'?3:2;}}}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{
+        label:function(c){return c.parsed.y===null?'EBITDA de 12 meses não positivo':'Dívida ÷ EBITDA: '+fx(c.parsed.y);},
+        afterLabel:function(c){var i=c.dataIndex,t=cat[i];if(c.parsed.y===null||!t)return '';var tx=t==='r'?'100% realizado':(t==='o'?'100% orçado':nR[i]+' meses realizados + '+(12-nR[i])+' orçados');return [tx,'EBITDA 12 meses: '+endRm(ebl[i]),'Saldo devedor: '+endRm(dv[i])];}}}},
+      scales:{x:{ticks:{color:'#8BA0B0',maxTicksLimit:12,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{color:'#8BA0B0',font:{size:10},callback:function(v){return String(v).replace('.',',')+'x';}},grid:{color:'rgba(255,255,255,.06)'}}}}});
+    var lg=document.getElementById('end-dxe-leg');
+    if(lg){
+      var sv=function(d,fill){return '<svg width="34" height="10" style="vertical-align:middle;margin-right:5px"><line x1="0" y1="5" x2="22" y2="5" stroke="'+AZ+'" stroke-width="2.5"'+(d?' stroke-dasharray="'+d+'"':'')+'/><circle cx="28" cy="5" r="3.5" fill="'+fill+'" stroke="'+AZ+'" stroke-width="2"/></svg>';};
+      var tem={r:0,m:0,o:0};cat.forEach(function(t){if(t)tem[t]++;});
+      lg.innerHTML=(tem.r?'<span style="margin-right:16px">'+sv('',AZ)+'100% realizado</span>':'')+(tem.m?'<span style="margin-right:16px">'+sv('8 4','rgba(0,180,216,.45)')+'Realizado + orçado</span>':'')+(tem.o?'<span>'+sv('2 4',FUNDO)+'100% orçado</span>':'');
+    }
     var ultReal=kReal.length?ML[kReal[kReal.length-1]%12]+'/'+Math.floor(kReal[kReal.length-1]/12):'';
     if(sub)sub.innerHTML='Saldo devedor do cronograma do banco ÷ EBITDA dos <b>últimos 12 meses</b> até cada mês. Meses fechados vêm do DRE realizado'+(ultReal?' (até '+ultReal+')':'')+'; os demais vêm do DRE Orçado de '+endEsc(nomeFilial())+(calc.length?' — anos sem DRE gravado ('+calc.join(', ')+') usam o cálculo do cenário base':'')+'. A linha começa em '+(lab[0]||'—')+', primeiro mês com 12 meses de EBITDA.'+(sem?' '+sem+' mês(es) sem ponto: EBITDA de 12 meses zerado ou negativo.':'');
   }catch(e){console.error(e);if(sub&&tok===DXE.tok)sub.innerHTML='<span style="color:#E88">Não foi possível calcular o indicador: '+endEsc(e&&e.message||e)+'</span>';}
