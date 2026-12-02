@@ -9,6 +9,10 @@
       "destination": "/wolves.html"
     },
     {
+      "source": "/manufabrica",
+      "destination": "/manufabrica.html"
+    },
+    {
       "source": "/hawks",
       "destination": "/hawks.html"
     },

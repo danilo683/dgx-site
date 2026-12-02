@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manufabrica — DGX Consulting</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;700&family=Barlow+Condensed:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --navy:#0D1B2E;--navy2:#0A1525;--navy3:#111f35;--navy4:#152236;
+  --cyan:#00B4D8;--text:#E2EAF4;--text2:#8BA0B0;--text3:#5d7184;
+  --line:rgba(0,174,239,.14);--ok:#2ecc8f;--warn:#f5b942;--bad:#ff6b6b;
+}
+html,body{height:100%;font-family:'Barlow',sans-serif;background:var(--navy2);color:var(--text)}
+#loadingScreen{position:fixed;inset:0;background:var(--navy2);display:flex;align-items:center;justify-content:center;z-index:9999}
+.spinner{width:36px;height:36px;border:3px solid rgba(0,180,216,.2);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#app{display:none;height:100vh}
+.layout{display:flex;height:100vh}
+.sidebar{width:230px;min-width:230px;background:var(--navy);display:flex;flex-direction:column;height:100vh;border-right:1px solid var(--line);overflow-y:auto}
+.brand{padding:1.1rem 1rem .9rem;border-bottom:1px solid rgba(255,255,255,.06)}
+.brand img{height:30px;display:block}
+.brand-proj{display:flex;align-items:center;gap:.5rem;margin-top:.8rem;font-family:'Barlow Condensed',sans-serif;font-size:1.15rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.brand-proj i{font-size:22px;color:var(--cyan)}
+.brand-proj small{display:block;font-family:'Barlow',sans-serif;font-size:.62rem;letter-spacing:.12em;color:var(--text2);font-weight:400}
+.sec{padding:.9rem 1rem .3rem;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:500}
+.nav-item{display:flex;align-items:center;gap:.6rem;padding:.6rem 1rem;font-size:13px;color:rgba(255,255,255,.55);cursor:pointer;border-left:2px solid transparent;transition:all .15s}
+.nav-item i{font-size:16px;min-width:18px}
+.nav-item:hover{background:rgba(255,255,255,.05);color:#fff}
+.nav-item.active{background:rgba(0,180,216,.1);color:var(--cyan);border-left-color:var(--cyan)}
+.side-foot{margin-top:auto;padding:1rem;border-top:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:.5rem}
+.side-foot a,.side-foot button{display:flex;align-items:center;gap:.5rem;font-size:12px;color:var(--text2);background:none;border:none;cursor:pointer;text-decoration:none;font-family:inherit}
+.side-foot a:hover,.side-foot button:hover{color:#fff}
+.main{flex:1;overflow-y:auto;padding:1.25rem 1.75rem 3rem}
+.topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+.h1{font-family:'Barlow Condensed',sans-serif;font-size:1.6rem;font-weight:700;text-transform:uppercase}
+.h1 em{color:var(--cyan);font-style:normal}
+.sub{font-size:12.5px;color:var(--text2);margin-top:2px}
+.banner{display:flex;gap:.6rem;align-items:flex-start;background:rgba(245,185,66,.08);border:1px solid rgba(245,185,66,.3);color:#e9c77a;padding:.6rem .85rem;font-size:12px;border-radius:8px;margin-bottom:1rem;line-height:1.5}
+.banner i{font-size:16px;margin-top:1px}
+.grid{display:grid;gap:12px}
+.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.sidebar{display:none}.g4,.g2,.g3{grid-template-columns:1fr}.main{padding:1rem}}
+.card{background:var(--navy3);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{font-family:'Barlow Condensed',sans-serif;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.6rem;color:var(--text)}
+.kpi{border-left:3px solid var(--k,var(--cyan))}
+.kpi .l{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+.kpi .v{font-family:'Barlow Condensed',sans-serif;font-size:2rem;font-weight:700;line-height:1.1;margin:2px 0}
+.kpi .s{font-size:11.5px;color:var(--text2)}
+ul.clean{list-style:none;display:flex;flex-direction:column;gap:.45rem;font-size:13px;line-height:1.45;color:#c5d3dc}
+ul.clean li::before{content:'›';color:var(--cyan);margin-right:.5rem}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);font-weight:500;padding:.55rem .6rem;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:.6rem;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top;line-height:1.4}
+tr:hover td{background:rgba(255,255,255,.02)}
+.tw{overflow-x:auto;background:var(--navy3);border:1px solid var(--line);border-radius:10px}
+.pill{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--text2);white-space:nowrap}
+.pill.cy{color:var(--cyan);border-color:rgba(0,180,216,.4)}
+.pill.ok{color:var(--ok);border-color:rgba(46,204,143,.4)}
+.pill.wa{color:var(--warn);border-color:rgba(245,185,66,.4)}
+.pill.ba{color:var(--bad);border-color:rgba(255,107,107,.4)}
+.pill.pr{color:#c79bff;border-color:rgba(199,155,255,.45)}
+select,input,textarea{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);padding:.45rem .6rem;font-family:inherit;font-size:12.5px;border-radius:6px;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--cyan)}
+select option{background:var(--navy3)}
+.filters{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}
+.btn{background:var(--cyan);color:var(--navy2);border:none;padding:.5rem .9rem;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.85rem;border-radius:6px;cursor:pointer}
+.btn.ghost{background:none;color:var(--text2);border:1px solid var(--line)}
+.btn.x{background:none;color:var(--text3);border:none;font-size:15px;padding:0 .3rem;cursor:pointer}
+.btn.x:hover{color:var(--bad)}
+.formbox{background:var(--navy3);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:.8rem;display:none}
+.formbox.open{display:block}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
+.fg textarea{min-height:56px;resize:vertical}
+.empty{padding:1.6rem;text-align:center;color:var(--text2);font-size:13px}
+/* Gantt */
+.gantt{display:grid;grid-template-columns:170px repeat(26,minmax(22px,1fr));gap:0;font-size:11px;background:var(--navy3);border:1px solid var(--line);border-radius:10px;overflow-x:auto;min-width:0}
+.gantt>div{padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;min-height:34px;display:flex;align-items:center;justify-content:center}
+.gantt .gl{justify-content:flex-start;padding-left:10px;text-align:left;color:#c5d3dc;font-size:12px;position:sticky;left:0;background:var(--navy3);z-index:1}
+.gantt .gh{color:var(--text2);font-size:10px;border-bottom:1px solid var(--line)}
+.gantt .now{background:rgba(0,180,216,.1)}
+.gantt .bar{background:rgba(0,180,216,.35);border-top:1px solid var(--cyan);border-bottom:1px solid var(--cyan);color:#fff;font-size:10px}
+.gantt .gate{color:var(--navy2);font-weight:700}
+.gantt .gate span{background:var(--warn);border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:9.5px}
+.gantt .mile span{background:var(--ok);border-radius:3px;transform:rotate(45deg);width:12px;height:12px;display:block}
+.raci td.c,.raci th.c{text-align:center}
+.raci .r{color:var(--navy2);background:var(--cyan);border-radius:4px;padding:1px 8px;font-weight:700;font-size:11px}
+.note{font-size:11.5px;color:var(--text2);margin-top:.6rem;line-height:1.5}
+.mono{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="loadingScreen"><div class="spinner"></div></div>
+<div id="app">
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo-dgx.png" alt="DGX Consulting">
+      <div class="brand-proj"><i class="ti ti-building-factory-2"></i><div>Manufabrica<small>PRUDENTE + MANUFACTA</small></div></div>
+    </div>
+    <div class="sec">Projeto</div>
+    <div class="nav-item active" data-p="visao"><i class="ti ti-layout-dashboard"></i> Visão geral</div>
+    <div class="nav-item" data-p="roadmap"><i class="ti ti-timeline"></i> Roadmap e gates</div>
+    <div class="nav-item" data-p="plano"><i class="ti ti-checklist"></i> Plano de ação</div>
+    <div class="nav-item" data-p="raci"><i class="ti ti-users-group"></i> Responsáveis (RACI)</div>
+    <div class="nav-item" data-p="decisoes"><i class="ti ti-gavel"></i> Decisões e pendências</div>
+    <div class="nav-item" data-p="raid"><i class="ti ti-alert-triangle"></i> Riscos e dependências</div>
+    <div class="sec">Resultados</div>
+    <div class="nav-item" data-p="ganhos"><i class="ti ti-trending-up"></i> Ganhos de eficiência</div>
+    <div class="nav-item" data-p="retro"><i class="ti ti-refresh"></i> Boas práticas e lições</div>
+    <div class="nav-item" data-p="budget"><i class="ti ti-chart-bar"></i> Budget e Orçado x Realizado</div>
+    <div class="side-foot">
+      <a href="admin.html"><i class="ti ti-arrow-left"></i> Voltar ao admin</a>
+      <button onclick="doLogout()"><i class="ti ti-logout"></i> Sair</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div><div class="h1" id="title"></div><div class="sub" id="subtitle"></div></div>
+      <span class="pill pr">Rascunho · acesso só admin</span>
+    </div>
+    <div class="banner"><i class="ti ti-info-circle"></i><div>Rascunho montado a partir do Kit da 1ª Reunião de Implementação (26/11/2026). Itens marcados como <b>Proposta DGX</b> ainda não foram aprovados. Edições de status, ganhos e lições ficam salvas apenas neste navegador.</div></div>
+    <div id="content"></div>
+  </main>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL='https://mixsehmmwvrbpndavvhp.supabase.co';
+const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1peHNlaG1td3ZyYnBuZGF2dmhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1MDU4NzEsImV4cCI6MjA5NzA4MTg3MX0.h03aDgCiHpH975ZEC0j8A0BnSNdVANoru6ii4rjVjJw';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON);
+
+/* ===== DADOS (Kit 26/11/2026) ===== */
+const INICIO=new Date(2026,10,30);            // semana 1 = 30/11/2026
+const PILOTO=new Date(2027,0,7);              // 1º pedido piloto
+const GATES=[4,8,13,18,22,26];
+const PESSOAS=['Gustavo','Guilherme','Henrique','Clayton','Nestor','Danilo'];
+const WS=['Governança','Financeiro','Comercial e entrada','PCP e produção','Infra e IA','Ativos','Proposta DGX'];
+
+const PLANO=[
+ {id:'p01',sem:1,lbl:'Sem. 1',ws:'Governança',acao:'Validar este fluxo operacional e financeiro com Nestor e Henrique',dono:'Gustavo',ent:'Fluxo aprovado no decision log'},
+ {id:'p02',sem:1,lbl:'Sem. 1',ws:'Governança',acao:'Nomear o coordenador industrial e a compradora',dono:'Nestor',ent:'Nomes e dedicação definidos'},
+ {id:'p03',sem:1,lbl:'Sem. 1',ws:'Governança',acao:'Assinar NDA, não bypass e não aliciamento',dono:'Gustavo e Nestor',ent:'NDA assinado'},
+ {id:'p04',sem:1,lbl:'Sem. 1',ws:'Infra e IA',acao:'Criar o drive compartilhado e a pasta-modelo de OS',dono:'Danilo',ent:'Estrutura da seção 10 no ar'},
+ {id:'p05',sem:1,lbl:'Sem. 1',ws:'Comercial e entrada',acao:'Criar a caixa de e-mail de pedidos e o filtro de cópia',dono:'Danilo',ent:'E-mail de pedidos ativo'},
+ {id:'p06',sem:1,lbl:'Sem. 1',ws:'PCP e produção',acao:'Levantar centros de trabalho, máquinas, turnos e horas disponíveis',dono:'Guilherme, Henrique, Clayton e Gustavo',ent:'Mapa de capacidade v0'},
+ {id:'p07',sem:2,lbl:'Sem. 2',ws:'Financeiro',acao:'Levantar custos que a Manufacta vai alocar e propor o mapa de rateio',dono:'Henrique',ent:'Mapa de rateio v0'},
+ {id:'p08',sem:2,lbl:'Sem. 2',ws:'Comercial e entrada',acao:'Mapear como a Manufacta desenha e pede hoje',dono:'Clayton e Gustavo',ent:'Padrão de entrada Manufacta v0'},
+ {id:'p09',sem:2,lbl:'Sem. 2',ws:'Infra e IA',acao:'Montar o Cérebro Nova Fábrica (INDEX, Geral, áreas) e os projetos no Claude',dono:'Gustavo, Danilo, Henrique e Clayton',ent:'Cérebro v1'},
+ {id:'p10',sem:2,lbl:'Sem. 2',ws:'Comercial e entrada',acao:'Adaptar a rotina de pedidos por e-mail',dono:'Danilo',ent:'Rotina de entrada em teste'},
+ {id:'p11',sem:2,lbl:'Sem. 2',ws:'Financeiro',acao:'Montar os controles financeiros (planilhas)',dono:'Henrique e Danilo',ent:'Controle de pedidos e conta corrente das duas empresas'},
+ {id:'p12',sem:2,lbl:'Sem. 2',ws:'Ativos',acao:'Inventariar os equipamentos de cada empresa (modelo, ano, série, NF, estado, fotos)',dono:'Henrique, Clayton, Gustavo e Guilherme',ent:'Inventário de ativos v1'},
+ {id:'p13',sem:2,lbl:'Sem. 2',ws:'Ativos',acao:'Reunir a documentação da compra da nesting e definir onde fica registrada até a constituição',dono:'Nestor e Henrique',ent:'Dossiê da nesting'},
+ {id:'p14',sem:3,lbl:'Sem. 3',ws:'Financeiro',acao:'Calcular custo-hora v1 e montar rate card e tabela de especiais v1',dono:'Henrique e Danilo',ent:'Rate card v1 aprovado'},
+ {id:'p15',sem:3,lbl:'Sem. 3',ws:'PCP e produção',acao:'Montar o quadro PCP e a primeira programação semanal',dono:'Clayton, Guilherme e Gustavo',ent:'Quadro PCP no ar'},
+ {id:'p16',sem:3,lbl:'Sem. 3',ws:'Governança',acao:'Validar com o contador a compensação sem faturamento na fase piloto',dono:'Gustavo e Nestor',ent:'Orientação do contador registrada'},
+ {id:'p17',sem:3,lbl:'Sem. 3',ws:'Ativos',acao:'Incluir o uso dos equipamentos cedidos no mapa de rateio da conta corrente',dono:'Henrique e Danilo',ent:'Linha de equipamentos no rateio'},
+ {id:'p18',sem:4,lbl:'Sem. 4',ws:'Ativos',acao:'Definir plano de manutenção preventiva e seguro dos equipamentos em uso',dono:'Clayton e Henrique',ent:'Plano de manutenção e apólice confirmada'},
+ {id:'p19',sem:5,lbl:'Antes de 07/01',ws:'Ativos',acao:'Formalizar a cessão de uso dos equipamentos da Manufacta para a nova fábrica',dono:'Gustavo e Nestor (com jurídico)',ent:'Termo de cessão assinado'},
+ {id:'p20',sem:6,lbl:'07/01/2027',ws:'Comercial e entrada',acao:'Primeiro pedido piloto: Prudente (incluindo terceiros e EUA consolidados)',dono:'Gustavo, Clayton e Guilherme',ent:'OS piloto entregue'},
+ {id:'p21',sem:90,lbl:'A definir',ws:'Comercial e entrada',acao:'Pedido piloto da Manufacta',dono:'Gustavo e Clayton',ent:'OS piloto Manufacta entregue'},
+ {id:'p22',sem:91,lbl:'A partir do piloto',ws:'PCP e produção',acao:'Implantar apontamento de produção e registro de NC',dono:'Guilherme e Clayton',ent:'Baseline em coleta'},
+ {id:'p23',sem:92,lbl:'Fim do 1º mês de produção',ws:'Governança',acao:'Primeiro fechamento e Steering',dono:'Gustavo e Nestor',ent:'Conta corrente do mês assinada'},
+ {id:'d01',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Dash de projeto compartilhado (este painel): prazos, atividades, papéis e próximos passos',dono:'Danilo',ent:'Dash em operação',dgx:1},
+ {id:'d02',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Budget 2027 por previsão de demanda (v0 em cenários) e Orçado x Realizado no dash',dono:'Danilo',ent:'Budget 2027 v0',dgx:1},
+ {id:'d03',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Livro de ganhos de eficiência: metodologia e preenchimento pelo time MP',dono:'Danilo e time MP',ent:'Livro de ganhos',dgx:1},
+ {id:'d04',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Retrospectiva recorrente de boas práticas, acertos e erros',dono:'Danilo (facilita)',ent:'Registro de lições',dgx:1},
+ {id:'d05',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Diagnóstico cultural MP × Manufacta e plano de implantação da cultura',dono:'A definir',ent:'Plano de cultura',dgx:1},
+ {id:'d06',sem:99,lbl:'A definir',ws:'Proposta DGX',acao:'Estudo "Os primeiros 90 dias": o que se aplica ao projeto',dono:'Danilo',ent:'Mapa de aplicação',dgx:1}
+];
+
+const DECIDIDO=[
+ ['Consultoria da Prudente','R$ 350 mil como crédito a ser consumido em produção, sem parcela mensal fixa e sem datas definidas por enquanto. Ideal: consumir em 6 meses.'],
+ ['Faturamento na fase piloto','Não haverá faturamento. Serviços da Manufacta são compensados com as despesas que ela aloca; serviços da Prudente, com o crédito da consultoria.'],
+ ['Terceiros e EUA','A Prudente consolida os pedidos de terceiros e da operação dos EUA. A relação direta dos terceiros com a nova fábrica começa depois da sociedade.'],
+ ['Prioridade na fila','Respeitar o PCP pela capacidade de chapas cortadas no dia: quem chega primeiro ocupa a capacidade. Exceções só com aprovação de Gustavo e Nestor.'],
+ ['Primeiro pedido piloto','07/01/2027, pelo canal Prudente (Prudente, terceiros e EUA no mesmo processo).']
+];
+const ABERTO=[
+ 'Fluxo operacional da seção 3 aprovado como versão 1?',
+ 'Padrão de pedido e código OS###-AA + canal aprovados?',
+ 'Como a Manufacta vai desenhar e enviar pedidos: Promob ou outro formato?',
+ 'Data do pedido piloto da Manufacta.',
+ 'Critérios de rateio das despesas alocadas pela Manufacta (seção 5).',
+ 'Quem é o coordenador industrial e quem é a compradora?',
+ 'Dedicação de Gustavo, Guilherme, Henrique, Clayton e Danilo por semana.'
+];
+const RAID=[
+ ['Dependência','Coordenador industrial e compradora ainda não nomeados','Nestor','Sem. 1'],
+ ['Dependência','Orientação do contador sobre a compensação sem faturamento na fase piloto','Gustavo e Nestor','Sem. 3'],
+ ['Risco','Termo de cessão de uso dos equipamentos da Manufacta precisa estar assinado antes do piloto','Gustavo e Nestor (com jurídico)','Antes de 07/01/2027'],
+ ['Questão em aberto','Formato de pedido da Manufacta (Promob ou outro) e data do piloto da Manufacta','Clayton e Gustavo','Sem. 2'],
+ ['Questão em aberto','Critérios de rateio das despesas alocadas pela Manufacta','Henrique','Sem. 2'],
+ ['Risco','Regra de cessão ou licença definitiva das rotinas e skills da Prudente ainda vai para o contrato','Gustavo','A definir'],
+ ['Premissa','Metas dos indicadores só são fixadas depois de 4 semanas de baseline','Gustavo e Nestor','Após baseline']
+];
+const BLOCOS=[
+ ['Demanda por canal','Quanto cada canal (MF, PR, US, TC) traz por mês e com que mix','Baseline no mês 1'],
+ ['Capacidade','Quanto a fábrica entrega por centro de trabalho e onde está o gargalo','Medida a partir do mês 1'],
+ ['Custos','Custo-hora de cada centro de trabalho','Custo-hora v1 no mês 2'],
+ ['Preço','O rate card cobre o custo e gera margem?','Rate card v1 no mês 2, revisão mensal'],
+ ['Resultado','Margem por OS, por canal e da fábrica','Mensal (DRE gerencial)'],
+ ['Compra direta de material','Vale a fábrica comprar chapas e fitas no lugar do cliente?','Cenário no mês 4 ou 5'],
+ ['Investimento e sociedade','CAPEX, equipe e capital de giro que a sociedade exige','Readiness no Gate G6']
+];
+
+/* ===== UTIL ===== */
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function addDias(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function fmt(d){return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();}
+function hoje(){var h=new Date();h.setHours(0,0,0,0);return h;}
+function semanaAtual(){return Math.floor((hoje()-INICIO)/(7*86400000))+1;}
+function inicioSem(n){return addDias(INICIO,(n-1)*7);}
+var STORE_KEY='manufabrica_rascunho_v1';
+var ST={status:{},ganhos:[],retro:[]};
+function carregar(){try{var j=localStorage.getItem(STORE_KEY);if(j){var o=JSON.parse(j);ST.status=o.status||{};ST.ganhos=o.ganhos||[];ST.retro=o.retro||[];}}catch(e){}}
+function salvar(){try{localStorage.setItem(STORE_KEY,JSON.stringify(ST));}catch(e){}}
+function stOf(id){return ST.status[id]||'nao';}
+var STN={nao:'Não iniciado',and:'Em andamento',ok:'Concluído'};
+var STC={nao:'',and:'wa',ok:'ok'};
+
+/* ===== PÁGINAS ===== */
+var PAGES={
+ visao:{t:'Visão <em>geral</em>',s:'Nova fábrica Prudente + Manufacta · programa de 26 semanas, 6 gates',h:viewVisao},
+ roadmap:{t:'Roadmap e <em>gates</em>',s:'Semana 1 começa em 30/11/2026 · primeiro pedido piloto em 07/01/2027',h:viewRoadmap},
+ plano:{t:'Plano de <em>ação</em>',s:'Atividades, responsáveis e entregáveis',h:viewPlano},
+ raci:{t:'Responsáveis <em>(RACI)</em>',s:'Quem executa cada frente · A, C e I ainda a definir',h:viewRaci},
+ decisoes:{t:'Decisões e <em>pendências</em>',s:'Decision log da reunião de 26/11/2026',h:viewDecisoes},
+ raid:{t:'Riscos e <em>dependências</em>',s:'Extraídos do kit · a validar com o Gustavo',h:viewRaid},
+ ganhos:{t:'Ganhos de <em>eficiência</em>',s:'O que o time MP fez melhor do que era feito, e quanto isso vale',h:viewGanhos},
+ retro:{t:'Boas práticas e <em>lições</em>',s:'Principais acertos e erros do projeto · revisão recorrente',h:viewRetro},
+ budget:{t:'Budget e <em>Orçado x Realizado</em>',s:'Previsão de demanda como base do orçamento 2027',h:viewBudget}
+};
+var atual='visao';
+function ir(p){
+  atual=p;
+  document.querySelectorAll('.nav-item').forEach(function(n){n.classList.toggle('active',n.dataset.p===p);});
+  document.getElementById('title').innerHTML=PAGES[p].t;
+  document.getElementById('subtitle').textContent=PAGES[p].s;
+  document.getElementById('content').innerHTML=PAGES[p].h();
+  window.scrollTo(0,0);document.querySelector('.main').scrollTop=0;
+}
+
+function viewVisao(){
+  var sa=semanaAtual(),prox=GATES.filter(function(g){return g>=sa;})[0]||GATES[GATES.length-1];
+  var dGate=Math.ceil((inicioSem(prox)-hoje())/86400000);
+  var dPil=Math.ceil((PILOTO-hoje())/86400000);
+  var abertas=PLANO.filter(function(p){return !p.dgx&&stOf(p.id)!=='ok';}).length;
+  var gi=GATES.indexOf(prox)+1;
+  return '<div class="grid g4" style="margin-bottom:12px">'
+   +kpi('Semana atual',sa>26?'26+':(sa<1?'Pré-início':sa+' / 26'),'Início em 30/11/2026','var(--cyan)')
+   +kpi('Próximo gate','G'+gi,'Semana '+prox+' · '+fmt(inicioSem(prox))+' ('+dGate+' d)','var(--warn)')
+   +kpi('Piloto Prudente',dPil+' dias','07/01/2027','var(--ok)')
+   +kpi('Ações em aberto',abertas,'do plano do kit (sem propostas DGX)','#c79bff')
+   +'</div><div class="grid g2">'
+   +'<div class="card"><h3>Objetivo da fase</h3><ul class="clean"><li>Indicadores reais de volume e capacidade por canal, para decidir a compra direta de material pela fábrica e a sociedade.</li><li>Na consultoria, a nova fábrica opera só como prestadora de serviço industrial: o cliente fornece o material e paga pelo serviço.</li><li>Pilotos: Prudente (07/01/2027) e Manufacta (data a definir).</li></ul></div>'
+   +'<div class="card"><h3>Três cenários do plano final</h3><ul class="clean"><li><b>1.</b> Só serviço, como hoje.</li><li><b>2.</b> Serviço + compra direta de chapas e fitas.</li><li><b>3.</b> Sociedade com integração dos ativos da Prudente.</li></ul><div class="note">Cada cenário mostra receita, margem, capital de giro e ponto de equilíbrio. G6 decide GO, GO com condições ou NO-GO.</div></div>'
+   +'<div class="card"><h3>Equipe do programa</h3><ul class="clean"><li>Gustavo Pollo: direção e processo</li><li>Guilherme Pollo: chão de fábrica</li><li>Henrique e Clayton: Manufacta</li><li>Nestor: decisão e recursos Manufacta</li><li>Danilo: DGX, consultoria financeira da MP</li><li>Coordenador industrial e compradora: a definir</li></ul></div>'
+   +'<div class="card"><h3>Rituais</h3><ul class="clean"><li><b>Semanal:</b> reunião operacional (coordenador, PCP, Guilherme)</li><li><b>Quinzenal:</b> implementação (Gustavo, Nestor, Henrique, Danilo)</li><li><b>Mensal:</b> Steering (Gustavo e Nestor)</li><li><span class="pill pr">Proposta DGX</span> retrospectiva recorrente de lições</li></ul></div>'
+   +'</div>';
+}
+function kpi(l,v,s,k){return '<div class="card kpi" style="--k:'+k+'"><div class="l">'+l+'</div><div class="v mono">'+v+'</div><div class="s">'+s+'</div></div>';}
+
+function viewRoadmap(){
+  var sa=semanaAtual(),h='<div class="gantt"><div class="gl gh">Semana</div>';
+  for(var i=1;i<=26;i++)h+='<div class="gh'+(i===sa?' now':'')+'">'+i+'</div>';
+  h+='<div class="gl">Início da semana</div>';
+  for(i=1;i<=26;i++)h+='<div class="gh'+(i===sa?' now':'')+'" style="font-size:8.5px">'+('0'+inicioSem(i).getDate()).slice(-2)+'/'+('0'+(inicioSem(i).getMonth()+1)).slice(-2)+'</div>';
+  h+='<div class="gl">Gates</div>';
+  for(i=1;i<=26;i++){var gi=GATES.indexOf(i);h+='<div class="'+(i===sa?'now ':'')+(gi>=0?'gate':'')+'">'+(gi>=0?'<span>G'+(gi+1)+'</span>':'')+'</div>';}
+  h+='<div class="gl">Estruturação (30 dias)</div>';
+  for(i=1;i<=26;i++)h+='<div class="'+(i===sa?'now ':'')+(i<=4?'bar':'')+'">'+(i===1?'':'')+'</div>';
+  h+='<div class="gl">Piloto Prudente</div>';
+  for(i=1;i<=26;i++)h+='<div class="'+(i===sa?'now ':'')+(i===6?'mile':'')+'">'+(i===6?'<span></span>':'')+'</div>';
+  h+='</div><div class="note">Gates nas semanas 4, 8, 13, 18, 22 e 26. Cada gate passa ou volta com plano de correção; o G6 decide entre GO, GO com condições e NO-GO ou extensão do piloto, com critérios acordados até o G1. O piloto de 07/01/2027 cai na semana 6.</div>';
+  h+='<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Gates</h3><table><tr><th>Gate</th><th>Semana</th><th>Início da semana</th></tr>'
+   +GATES.map(function(g,k){return '<tr><td><span class="pill wa">G'+(k+1)+'</span></td><td class="mono">'+g+'</td><td class="mono">'+fmt(inicioSem(g))+'</td></tr>';}).join('')+'</table></div>';
+  h+='<div class="card"><h3>Marcos do business plan</h3><table><tr><th>Bloco</th><th>Versão / prazo</th></tr>'
+   +BLOCOS.map(function(b){return '<tr><td>'+esc(b[0])+'</td><td>'+esc(b[2])+'</td></tr>';}).join('')+'</table></div></div>';
+  return h;
+}
+
+var fWs='',fSt='';
+function viewPlano(){
+  var h='<div class="filters"><select onchange="fWs=this.value;ir(\'plano\')"><option value="">Todas as frentes</option>'
+   +WS.map(function(w){return '<option'+(fWs===w?' selected':'')+'>'+w+'</option>';}).join('')+'</select>'
+   +'<select onchange="fSt=this.value;ir(\'plano\')"><option value="">Todos os status</option>'
+   +Object.keys(STN).map(function(k){return '<option value="'+k+'"'+(fSt===k?' selected':'')+'>'+STN[k]+'</option>';}).join('')+'</select></div>';
+  var rows=PLANO.filter(function(p){return (!fWs||p.ws===fWs)&&(!fSt||stOf(p.id)===fSt);});
+  if(!rows.length)return h+'<div class="card empty">Nenhuma atividade com esses filtros.</div>';
+  h+='<div class="tw"><table><tr><th>Prazo</th><th>Frente</th><th>Atividade</th><th>Responsável</th><th>Entregável</th><th>Status</th></tr>';
+  rows.forEach(function(p){
+    h+='<tr><td class="mono" style="white-space:nowrap">'+esc(p.lbl)+'</td><td><span class="pill '+(p.dgx?'pr':'')+'">'+esc(p.ws)+'</span></td><td>'+esc(p.acao)+'</td><td>'+esc(p.dono)+'</td><td style="color:var(--text2)">'+esc(p.ent)+'</td>'
+     +'<td><select onchange="setSt(\''+p.id+'\',this.value)">'+Object.keys(STN).map(function(k){return '<option value="'+k+'"'+(stOf(p.id)===k?' selected':'')+'>'+STN[k]+'</option>';}).join('')+'</select></td></tr>';
+  });
+  return h+'</table></div><div class="note">Atividades das semanas 1 a 4, ativos e pilotos vêm do kit. As marcadas como Proposta DGX aguardam aprovação do Gustavo.</div>';
+}
+function setSt(id,v){ST.status[id]=v;salvar();}
+
+function viewRaci(){
+  var h='<div class="tw"><table class="raci"><tr><th>Frente</th>'+PESSOAS.map(function(p){return '<th class="c">'+p+'</th>';}).join('')+'</tr>';
+  WS.filter(function(w){return w!=='Proposta DGX';}).forEach(function(w){
+    h+='<tr><td>'+esc(w)+'</td>'+PESSOAS.map(function(p){
+      var tem=PLANO.some(function(a){return a.ws===w&&!a.dgx&&a.dono.indexOf(p)>=0;});
+      return '<td class="c">'+(tem?'<span class="r">R</span>':'<span style="color:var(--text3)">·</span>')+'</td>';}).join('')+'</tr>';
+  });
+  return h+'</table></div><div class="note"><b>R</b> = responsável pela execução, conforme a coluna "Dono" do plano do kit. Os papéis <b>A</b> (aprova), <b>C</b> (consultado) e <b>I</b> (informado) ainda precisam ser definidos com o Gustavo e o Nestor. Decisões de gate e Steering mensal já são de Gustavo e Nestor pelo kit.</div>';
+}
+
+function viewDecisoes(){
+  var h='<div class="grid g2"><div class="card"><h3>Decidido em 26/11/2026</h3><ul class="clean">'
+   +DECIDIDO.map(function(d){return '<li><b>'+esc(d[0])+':</b> '+esc(d[1])+'</li>';}).join('')+'</ul></div>'
+   +'<div class="card"><h3>Ainda em aberto</h3><ul class="clean">'+ABERTO.map(function(d){return '<li>'+esc(d)+'</li>';}).join('')+'</ul></div></div>';
+  return h;
+}
+
+function viewRaid(){
+  var cor={'Dependência':'cy','Risco':'ba','Questão em aberto':'wa','Premissa':''};
+  return '<div class="tw"><table><tr><th>Tipo</th><th>Descrição</th><th>Responsável</th><th>Prazo</th></tr>'
+   +RAID.map(function(r){return '<tr><td><span class="pill '+(cor[r[0]]||'')+'">'+r[0]+'</span></td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td></tr>';}).join('')
+   +'</table></div><div class="note">Itens derivados do texto do kit. Probabilidade, impacto e plano de resposta serão preenchidos com o Gustavo.</div>';
+}
+
+/* lista editável genérica (ganhos / lições) */
+function listaView(key,cols,vazio,nota){
+  var h='<div class="filters"><button class="btn" onclick="toggleForm(\''+key+'\')">+ Registrar</button></div>';
+  h+='<div class="formbox" id="form-'+key+'"><div class="fg">'+cols.map(function(c){
+    var campo=c.sel?'<select id="'+key+'-'+c.k+'">'+c.sel.map(function(o){return '<option>'+o+'</option>';}).join('')+'</select>'
+      :(c.area?'<textarea id="'+key+'-'+c.k+'"></textarea>':'<input id="'+key+'-'+c.k+'" '+(c.num?'type="number" step="0.01"':'')+'>');
+    return '<label>'+c.l+campo+'</label>';}).join('')+'</div>'
+    +'<button class="btn" onclick="addItem(\''+key+'\')">Salvar</button> <button class="btn ghost" onclick="toggleForm(\''+key+'\')">Cancelar</button></div>';
+  var dados=ST[key];
+  if(!dados.length)return h+'<div class="card empty">'+vazio+'</div><div class="note">'+nota+'</div>';
+  h+='<div class="tw"><table><tr>'+cols.map(function(c){return '<th>'+c.l+'</th>';}).join('')+'<th></th></tr>';
+  dados.forEach(function(d,i){
+    h+='<tr>'+cols.map(function(c){var v=d[c.k];if(c.num&&v!==''&&v!=null)v='R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2});return '<td>'+esc(v)+'</td>';}).join('')
+     +'<td><button class="btn x" title="Remover" onclick="delItem(\''+key+'\','+i+')">×</button></td></tr>';
+  });
+  return h+'</table></div><div class="note">'+nota+'</div>';
+}
+function toggleForm(k){document.getElementById('form-'+k).classList.toggle('open');}
+var COLS={
+ ganhos:[{k:'ini',l:'Iniciativa'},{k:'antes',l:'Como era',area:1},{k:'depois',l:'Como ficou',area:1},{k:'metrica',l:'Métrica'},{k:'evid',l:'Evidência'},{k:'resp',l:'Responsável'},{k:'valor',l:'Valor anualizado',num:1},{k:'atrib',l:'Atribuição',sel:['Consultoria','Ganho natural','Compartilhado']}],
+ retro:[{k:'tipo',l:'Tipo',sel:['Acerto','Erro','Boa prática']},{k:'desc',l:'O que aconteceu',area:1},{k:'imp',l:'Impacto'},{k:'causa',l:'Causa'},{k:'acao',l:'Ação'},{k:'dono',l:'Dono'},{k:'padrao',l:'Vira padrão?',sel:['Sim','Não','A avaliar']}]
+};
+function addItem(key){
+  var o={};COLS[key].forEach(function(c){o[c.k]=document.getElementById(key+'-'+c.k).value.trim();});
+  if(!Object.keys(o).some(function(k){return o[k];})){return;}
+  ST[key].push(o);salvar();ir(atual);
+}
+function delItem(key,i){if(confirm('Remover este registro?')){ST[key].splice(i,1);salvar();ir(atual);}}
+function viewGanhos(){return listaView('ganhos',COLS.ganhos,'Nenhum ganho registrado ainda. O time MP lista aqui o que melhorou, com antes, depois, evidência e valor anualizado.','A coluna Atribuição separa o que foi mérito da consultoria do que seria ganho natural. Serve de base para demonstrar o valor dos R$ 350 mil e, se aprovado, para um success fee.');}
+function viewRetro(){return listaView('retro',COLS.retro,'Nenhuma lição registrada ainda. Registre acertos, erros e boas práticas; revisão recorrente (proposta: quinzenal) e em cada gate.','Itens marcados como "Vira padrão" devem ser incorporados ao Cérebro e aos procedimentos da nova fábrica.');}
+
+function viewBudget(){
+  return '<div class="grid g2"><div class="card"><h3>Proposta DGX <span class="pill pr">a aprovar</span></h3><ul class="clean">'
+   +'<li>Usar a previsão de demanda por canal como base do orçamento de 2027.</li>'
+   +'<li><b>v0 em cenários</b> antes do piloto, com o histórico de pedidos da Prudente como proxy de demanda (a validar).</li>'
+   +'<li><b>v1</b> após cerca de 3 meses de baseline real vindo do Promob e do apontamento.</li>'
+   +'<li>Orçado x Realizado mensal neste painel, ligado ao fechamento e ao Steering.</li></ul></div>'
+   +'<div class="card"><h3>O que o painel vai mostrar</h3><ul class="clean"><li>Receita de serviço por canal (MF, PR, US, TC)</li><li>Custo por centro de trabalho e custo-hora</li><li>Margem por OS e por canal</li><li>Conta corrente da Manufacta e da Prudente</li><li>Os 3 cenários: só serviço, com compra direta, sociedade</li></ul><div class="note">Módulo ainda não construído. Dados reais entram depois do piloto de 07/01/2027.</div></div></div>'
+   +'<h3 style="font-family:\'Barlow Condensed\',sans-serif;text-transform:uppercase;letter-spacing:.06em;margin:16px 0 8px">Blocos do business plan (kit, seção 7)</h3>'
+   +'<div class="tw"><table><tr><th>Bloco</th><th>Pergunta que responde</th><th>Versão</th></tr>'+BLOCOS.map(function(b){return '<tr><td>'+esc(b[0])+'</td><td>'+esc(b[1])+'</td><td>'+esc(b[2])+'</td></tr>';}).join('')+'</table></div>';
+}
+
+/* ===== INIT ===== */
+document.addEventListener('DOMContentLoaded',async function(){
+  var loading=document.getElementById('loadingScreen'),app=document.getElementById('app');
+  try{
+    var{data:{session}}=await sb.auth.getSession();
+    if(session){
+      var{data:profile}=await sb.from('profiles').select('is_admin,tipo').eq('id',session.user.id).single();
+      if(profile&&(profile.is_admin===true||profile.tipo==='admin')){
+        carregar();
+        document.querySelectorAll('.nav-item').forEach(function(n){n.addEventListener('click',function(){ir(n.dataset.p);});});
+        loading.style.display='none';app.style.display='block';ir('visao');return;
+      }
+    }
+  }catch(e){console.error(e);}
+  window.location.href='/clientes';
+});
+function doLogout(){sb.auth.signOut().then(function(){window.location.href='/clientes';});}
+</script>
+</body>
+</html>
