@@ -3827,7 +3827,7 @@ function pedCalcular(fvRows, estRows, P, hoje, alias, camp, fatores){
     function sugerir(D){
       var fS = P.usar_sazonalidade ? pedFatorSazonal(m.seas, pedAddDias(sit.hoje,D), P.lead_time+P.doh_alvo) : 1;
       var alvo = demAcum(D, D+P.lead_time+P.doh_alvo)*fS + x.ss;
-      var posProj = Math.max(0, (pos||0) - demAcum(0,D));
+      var posProj = (pos||0)<0 ? pos : Math.max(0, pos - demAcum(0,D));   // disponível negativo (venda sem estoque) soma ao pedido
       var q = Math.max(0, alvo - posProj);
       if (m.novo && q < P.qtd_minima_novo) q = P.qtd_minima_novo;
       var lote = Math.max(1,P.lote_minimo); q = Math.ceil(q/lote)*lote;
@@ -3938,9 +3938,11 @@ function pedSimularEstoque(x, P, sit, fer, opt){
    as colunas e liga cada código de venda ao produto do estoque.
 ══════════════════════════════════════════════════════════════════════ */
 var PED_COLS = {
-  cod:['CODIGO DO PRODUTO'], codf:['CODIGO DO PRODUTO (FORNECEDOR)'], desc:['DESCRICAO DO PRODUTO'], grupo:['GRUPO DO PRODUTO'],
+  cod:['CODIGO DO PRODUTO','COD'], codf:['CODIGO DO PRODUTO (FORNECEDOR)'], desc:['DESCRICAO DO PRODUTO','PRODUTO'], grupo:['GRUPO DO PRODUTO'],
   forn:['NOME DO FORNECEDOR'], status:['STATUS'], tipo:['TIPO PRODUTO'], ean:['CODIGO DE BARRA'],
-  fisico:['EST.FISICO'], reservado:['EST.RESERVADO'], disp:['EST.DISPONIVEL'], comprado:['EST.COMPRADO'], consig:['EST.CONSIGNADO'] };
+  fisico:['EST.FISICO','ESTOQUE'], reservado:['EST.RESERVADO','(-)PED. VENDA.'], disp:['EST.DISPONIVEL','DISPONIVEL'], comprado:['EST.COMPRADO','(+)PED. COMPRA'], consig:['EST.CONSIGNADO'] };
+/* Layout novo (Análise Estoque Disponível, .xls): sem fornecedor/status; a marca vem como TRUSS. Códigos abaixo não entram (cadastro de teste). */
+var PED_SKU_IGNORAR = ['97594'];
 var PED_COLS_OBRIG = ['cod','desc','disp'];
 
 function pedDecodificar(buf){
@@ -3965,6 +3967,7 @@ function pedParseCSV(texto){
   return { delim:delim, rows:rows };
 }
 function pedNumPT(s){
+  if (typeof s==='number') return isFinite(s) ? s : 0;
   s = String(s==null?'':s).trim(); if (s==='') return 0;
   var neg = s.charAt(0)==='-'; s = s.replace(/^[-+]/,'');
   if (s.indexOf(',')>=0) s = s.replace(/\./g,'').replace(',','.');
@@ -3986,7 +3989,8 @@ function pedInterpretarEstoque(rows, map){
   for (var i=1;i<rows.length;i++){
     var r = rows[i], cod = g(r,'cod');
     if (!cod) { ign.push({ linha:i+1, motivo:'sem c\u00f3digo do produto' }); continue; }
-    var it = { sku:cod, codigo_produto:cod, codigo_fornecedor:g(r,'codf'), produto:g(r,'desc'), categoria:g(r,'grupo'), fornecedor:g(r,'forn'),
+    if (PED_SKU_IGNORAR.indexOf(pedNormSku(cod))>=0) { ign.push({ linha:i+1, motivo:'produto de teste' }); continue; }
+    var it = { sku:cod, codigo_produto:cod, codigo_fornecedor:g(r,'codf'), produto:g(r,'desc'), categoria:g(r,'grupo'), fornecedor:(map.forn===undefined ? null : g(r,'forn')),
       status:(g(r,'status')||'A').toUpperCase(), tipo:g(r,'tipo'), ean:g(r,'ean'),
       fisico:pedNumPT(g(r,'fisico')), reservado:pedNumPT(g(r,'reservado')), consignado:pedNumPT(g(r,'consig')),
       qtd:pedNumPT(g(r,'disp')), qtd_transito:pedNumPT(g(r,'comprado')) };
@@ -4426,7 +4430,7 @@ function pedRenderTabela(){
     var pedido = x.qtdSugerida>0 || q>0;
     h += '<tr data-k="'+escapeHtml(x.sku)+'" class="'+(x.prioridade==='agora'?'ped-urg':'')+(x.sku===PED_SEL?' ped-sel':'')+'">'
       +'<td style="text-align:left;cursor:pointer" title="Clique para ver a curva do produto" onclick="pedPainelSelecionar('+i+',true)">'+escapeHtml(x.skuOrig)+' \u00b7 '+escapeHtml(x.produto).slice(0,44)+tags+'</td>'
-      +'<td>'+escapeHtml(x.categoria)+'</td><td>'+x.curva+x.xyz+'</td><td>'+pedFmtN(x.dDia,2)+'</td><td>'+(x.est===null?'\u2014':pedFmtN(x.est))+'</td><td>'+(x.cobertura===null?'\u2014':pedFmtN(x.cobertura))+'</td>'
+      +'<td>'+escapeHtml(x.categoria)+'</td><td>'+x.curva+x.xyz+'</td><td>'+pedFmtN(x.dDia,2)+'</td><td>'+(x.est===null?'\u2014':(x.est<0?'<span style="color:#e74c3c;font-weight:700" title="Disponível negativo: há mais venda em aberto do que estoque. A diferença soma ao pedido sugerido.">\u25bc '+pedFmtN(x.est)+'</span>':pedFmtN(x.est)))+'</td><td>'+(x.cobertura===null?'\u2014':pedFmtN(x.cobertura))+'</td>'
       +'<td class="cproj">'+(x.dDia>0 && orden ? pedFmtN(x.ss)+' \u00b7 '+pedFmtN(x.ssDias,0)+' d' : '\u2014')+'</td>'
       +'<td class="'+(riscoAlto?'ped-risco-alto':'')+'" title="Chance de faltar produto at\u00e9 a chegada de um pedido feito em '+pedFmtBRc(x.quandoPedir)+'">'+risco+'</td>'
       +'<td><span class="ped-tag" style="background:'+st[1]+'22;color:'+st[1]+'">'+st[0]+'</span></td><td>'+pr+'</td>'
@@ -4645,17 +4649,27 @@ function pedImpDataDoNome(nome){
 function pedImpHTML(){
   if (!PED_PODE_IMPORTAR) return '';
   var aberto = PED_IMP || !PED_ESTOQUE.length;
-  return '<details class="chart-card ped-imp" id="pedImp"'+(aberto?' open':'')+'><summary class="chart-title" style="cursor:pointer">Importar estoque <span class="ped-sub" style="font-weight:400">\u2014 arquivo do sistema, do jeito que sai (CSV)</span></summary>'
+  return '<details class="chart-card ped-imp" id="pedImp"'+(aberto?' open':'')+'><summary class="chart-title" style="cursor:pointer">Importar estoque <span class="ped-sub" style="font-weight:400">\u2014 arquivo do sistema, do jeito que sai (.xls ou CSV)</span></summary>'
     +'<div class="chart-sub" style="margin-top:6px">O portal l\u00ea o arquivo bruto, liga os c\u00f3digos de venda aos produtos do estoque e mostra uma pr\u00e9via antes de gravar. Filial desta p\u00e1gina: <strong>'+nomeFilial()+'</strong>.</div>'
-    +'<div class="bi-filters"><input type="file" id="pedImpFile" accept=".csv,.txt,text/csv" onchange="pedImpArquivo(this)" class="disp-input" style="width:auto;text-align:left"></div>'
+    +'<div class="bi-filters"><input type="file" id="pedImpFile" accept=".xls,.xlsx,.csv,.txt,text/csv" onchange="pedImpArquivo(this)" class="disp-input" style="width:auto;text-align:left"></div>'
     +'<div id="pedImpPrev">'+(PED_IMP?pedImpPrevHTML():'')+'</div></details>';
 }
 function pedImpArquivo(inp){
   var f = inp.files && inp.files[0]; if (!f) return;
   var rd = new FileReader(); rd.onload = function(){ pedImpProcessar(rd.result, f.name); }; rd.readAsArrayBuffer(f);
 }
+function pedImpLerExcel(buf){
+  if (typeof XLSX==='undefined') throw new Error('A biblioteca de planilha n\u00e3o carregou neste navegador. Salve como CSV e envie de novo.');
+  var wb = XLSX.read(new Uint8Array(buf), { type:'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+  var rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:'' }).filter(function(r){ return r.some(function(c){ return String(c).trim()!==''; }); });
+  return { rows:rows, texto:XLSX.utils.sheet_to_csv(ws, { FS:';' }), codificacao:'Excel (.xls/.xlsx)', delim:'planilha' };
+}
 function pedImpProcessar(buf, nome){
-  var d = pedDecodificar(buf), p = pedParseCSV(d.texto), m = pedMapearColunas(p.rows[0]||[]);
+  var ehExcel = /\.(xlsx|xls)$/i.test(nome), d, p;
+  if (ehExcel) { try { var ex = pedImpLerExcel(buf); d = { texto:ex.texto, codificacao:ex.codificacao }; p = { rows:ex.rows, delim:ex.delim }; }
+    catch(e){ PED_IMP = { nome:nome, erro:e.message }; pedImpRender(); return PED_IMP; } }
+  else { d = pedDecodificar(buf); p = pedParseCSV(d.texto); }
+  var m = pedMapearColunas((p.rows[0]||[]).map(function(c){ return String(c==null?'':c).trim(); }));
   var imp = { nome:nome, texto:d.texto, codificacao:d.codificacao, filialNome:pedImpFilialDoNome(nome), data:(pedImpDataDoNome(nome)||pedYMD(new Date())), erro:'', override:false, dec:{}, delim:p.delim };
   if (m.faltando.length || p.rows.length<2) {
     imp.erro = p.rows.length<2 ? 'O arquivo n\u00e3o tem linhas de dados.' : 'Colunas obrigat\u00f3rias n\u00e3o encontradas: '+m.faltando.join(', ')+'. Colunas do arquivo: '+(p.rows[0]||[]).join(' | ');
