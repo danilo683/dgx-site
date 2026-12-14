@@ -3719,6 +3719,7 @@ function pedCustoUnit(s,meses){
 function pedEhTruss(forn, produto, lista){
   if (forn===null || forn===undefined) return true;
   var f = pedSemAcento(forn);
+  if (f==='TRUSS') return true;   /* layout novo: a Marca do sistema entra como fornecedor */
   if (!f) return pedSemAcento(produto).indexOf('TRUSS')>=0;
   return lista.some(function(t){ return f.indexOf(t)>=0; });
 }
@@ -3938,9 +3939,8 @@ function pedSimularEstoque(x, P, sit, fer, opt){
    as colunas e liga cada código de venda ao produto do estoque.
 ══════════════════════════════════════════════════════════════════════ */
 var PED_COLS = {
-  cod:['CODIGO DO PRODUTO'], codf:['CODIGO DO PRODUTO (FORNECEDOR)'], desc:['DESCRICAO DO PRODUTO'], grupo:['GRUPO DO PRODUTO'],
-  forn:['NOME DO FORNECEDOR'], status:['STATUS'], tipo:['TIPO PRODUTO'], ean:['CODIGO DE BARRA'],
-  fisico:['EST.FISICO'], reservado:['EST.RESERVADO'], disp:['EST.DISPONIVEL'], comprado:['EST.COMPRADO'], consig:['EST.CONSIGNADO'] };
+  cod:['COD'], codf:['REFERENCIA'], desc:['PRODUTO'], forn:['MARCA'],
+  fisico:['ESTOQUE'], disp:['DISPONIVEL'], comprado:['(+)PED. COMPRA'], pedvenda:['(-)PED. VENDA.'], prevenda:['(-)PRE-VENDA'] };
 var PED_COLS_OBRIG = ['cod','desc','disp'];
 
 function pedDecodificar(buf){
@@ -3988,7 +3988,7 @@ function pedInterpretarEstoque(rows, map){
     if (!cod) { ign.push({ linha:i+1, motivo:'sem c\u00f3digo do produto' }); continue; }
     var it = { sku:cod, codigo_produto:cod, codigo_fornecedor:g(r,'codf'), produto:g(r,'desc'), categoria:g(r,'grupo'), fornecedor:g(r,'forn'),
       status:(g(r,'status')||'A').toUpperCase(), tipo:g(r,'tipo'), ean:g(r,'ean'),
-      fisico:pedNumPT(g(r,'fisico')), reservado:pedNumPT(g(r,'reservado')), consignado:pedNumPT(g(r,'consig')),
+      fisico:pedNumPT(g(r,'fisico')), reservado:pedNumPT(g(r,'pedvenda'))+pedNumPT(g(r,'prevenda')), consignado:0,
       qtd:pedNumPT(g(r,'disp')), qtd_transito:pedNumPT(g(r,'comprado')) };
     var k = pedNormSku(cod);
     if (vistos[k]) { dup++; var o = vistos[k]; o.qtd += it.qtd; o.fisico += it.fisico; o.qtd_transito += it.qtd_transito; continue; }
@@ -4645,17 +4645,26 @@ function pedImpDataDoNome(nome){
 function pedImpHTML(){
   if (!PED_PODE_IMPORTAR) return '';
   var aberto = PED_IMP || !PED_ESTOQUE.length;
-  return '<details class="chart-card ped-imp" id="pedImp"'+(aberto?' open':'')+'><summary class="chart-title" style="cursor:pointer">Importar estoque <span class="ped-sub" style="font-weight:400">\u2014 arquivo do sistema, do jeito que sai (CSV)</span></summary>'
-    +'<div class="chart-sub" style="margin-top:6px">O portal l\u00ea o arquivo bruto, liga os c\u00f3digos de venda aos produtos do estoque e mostra uma pr\u00e9via antes de gravar. Filial desta p\u00e1gina: <strong>'+nomeFilial()+'</strong>.</div>'
-    +'<div class="bi-filters"><input type="file" id="pedImpFile" accept=".csv,.txt,text/csv" onchange="pedImpArquivo(this)" class="disp-input" style="width:auto;text-align:left"></div>'
+  return '<details class="chart-card ped-imp" id="pedImp"'+(aberto?' open':'')+'><summary class="chart-title" style="cursor:pointer">Importar estoque <span class="ped-sub" style="font-weight:400">\u2014 arquivo do sistema, do jeito que sai (.xls)</span></summary>'
+    +'<div class="chart-sub" style="margin-top:6px">O portal l\u00ea o arquivo bruto, liga os c\u00f3digos de venda aos produtos do estoque e mostra uma pr\u00e9via antes de gravar. Filial deste arquivo: '+FILIAIS.map(function(f){ return '<button class="filial-btn'+(FILIAL===f.k?' active':'')+'" onclick="trocarFilial(\''+f.k+'\')">'+f.nome+'</button>'; }).join(' ')+' <span class="ped-sub">Suba o arquivo da filial escolhida.</span></div>'
+    +'<div class="bi-filters"><input type="file" id="pedImpFile" accept=".xls,.xlsx" onchange="pedImpArquivo(this)" class="disp-input" style="width:auto;text-align:left"></div>'
     +'<div id="pedImpPrev">'+(PED_IMP?pedImpPrevHTML():'')+'</div></details>';
 }
 function pedImpArquivo(inp){
   var f = inp.files && inp.files[0]; if (!f) return;
   var rd = new FileReader(); rd.onload = function(){ pedImpProcessar(rd.result, f.name); }; rd.readAsArrayBuffer(f);
 }
+function pedLerPlanilha(buf){
+  if (typeof XLSX==='undefined') throw new Error('Biblioteca de planilhas n\u00e3o carregou. Atualize a p\u00e1gina.');
+  var wb = XLSX.read(buf, { type:'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+  var rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:true });
+  return { texto:XLSX.utils.sheet_to_csv(ws, { FS:';' }), codificacao:'Excel ('+wb.SheetNames[0]+')', rows:rows, delim:';' };
+}
 function pedImpProcessar(buf, nome){
-  var d = pedDecodificar(buf), p = pedParseCSV(d.texto), m = pedMapearColunas(p.rows[0]||[]);
+  var d, p;
+  try { if (/\.xlsx?$/i.test(nome)) { p = pedLerPlanilha(buf); d = p; } else { d = pedDecodificar(buf); p = pedParseCSV(d.texto); } }
+  catch(e){ PED_IMP = { nome:nome, erro:'N\u00e3o consegui ler o arquivo: '+e.message, itens:null }; pedImpRender(); return PED_IMP; }
+  var m = pedMapearColunas(p.rows[0]||[]);
   var imp = { nome:nome, texto:d.texto, codificacao:d.codificacao, filialNome:pedImpFilialDoNome(nome), data:(pedImpDataDoNome(nome)||pedYMD(new Date())), erro:'', override:false, dec:{}, delim:p.delim };
   if (m.faltando.length || p.rows.length<2) {
     imp.erro = p.rows.length<2 ? 'O arquivo n\u00e3o tem linhas de dados.' : 'Colunas obrigat\u00f3rias n\u00e3o encontradas: '+m.faltando.join(', ')+'. Colunas do arquivo: '+(p.rows[0]||[]).join(' | ');
@@ -4694,7 +4703,7 @@ function pedImpPrevHTML(){
   if (I.filialNome && I.filialNome!==FILIAL) h += '<span class="ped-banner err" style="margin:0">O nome do arquivo indica <strong>'+I.filialNome.toUpperCase()+'</strong>, mas esta p\u00e1gina \u00e9 <strong>'+nomeFilial()+'</strong>. <label style="color:#e74c3c;text-transform:none"><input type="checkbox" onchange="PED_IMP.override=this.checked"> importar mesmo assim</label></span>';
   h += '</div><div class="kpi-grid">'
     + c('Produtos lidos', pedFmtN(n), pedFmtN(I.ign.length)+' linha(s) ignorada(s)'+(I.dup?' \u00b7 '+I.dup+' duplicada(s) somada(s)':''))
-    + c('Unidades dispon\u00edveis', pedFmtN(uni), 'f\u00edsico menos reservado e consignado')
+    + c('Unidades dispon\u00edveis', pedFmtN(uni), 'coluna Dispon\u00edvel do arquivo')
     + c('TRUSS / outros', pedFmtN(truss)+' / '+pedFmtN(outros), 'fornecedores: '+escapeHtml(pedParams().fornecedores_truss))
     + c('Inativos', pedFmtN(inat), pedFmtN(inatEst)+' com estoque \u00b7 '+pedFmtN(zero)+' ativos zerados'+(neg?' \u00b7 '+neg+' negativo(s)':''))
     + '</div>';
