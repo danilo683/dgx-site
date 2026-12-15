@@ -448,7 +448,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .orc-tabs button{background:none;border:0;border-bottom:2px solid transparent;color:#8BA0B0;font-size:13px;padding:8px 16px;cursor:pointer;margin-bottom:-1px}
 .orc-tabs button.active{color:#fff;border-bottom-color:#00B4D8}
 .orc-chartbox{height:230px;background:#162230;border:0.5px solid #1F3044;border-radius:10px;padding:12px;margin-bottom:1rem}
-.orc-tbl tr td.orc-pos{color:#6FD39A!important}.orc-tbl tr td.orc-neg{color:#E58B8B!important}.orc-pos{color:#6FD39A}.orc-neg{color:#E58B8B}
+.orc-tbl tr td.orc-pos{color:#6FD39A!important}.orc-tbl tr td.orc-neg{color:#E58B8B!important}.orc-pos{color:#6FD39A}.orc-neg{color:#E58B8B}.dre-table td.orc-pos{color:#6FD39A}.dre-table td.orc-neg{color:#E58B8B}.dre-table td.orc-fc,.dre-table th.orc-fc{color:#B48AFF}
 
 
 .orc-tabs{display:none}
@@ -565,6 +565,7 @@ select.prem-in{text-align:left}
       <div class="nav-item nav-sub" id="nav-orc-prem" onclick="premNav(this)">Premissas</div>
       <div class="nav-item nav-sub" id="nav-orc-orcado" onclick="orcNav('orcado',this)">Orçado</div>
       <div class="nav-item nav-sub" id="nav-orc-dre" onclick="dreoNav(this)">DRE Orçado</div>
+      <div class="nav-item nav-sub" id="nav-orc-dreoc" onclick="drcNav(this)">DRE Orçado × Realizado</div>
       <div class="nav-item nav-sub" id="nav-orc-realizado" onclick="orcNav('realizado',this)">Realizado</div>
       <div class="nav-item nav-sub" id="nav-orc-comp" onclick="orcNav('comp',this)">Orçado × Realizado</div>
     </div>
@@ -1331,6 +1332,7 @@ function renderPage(page){
   else if(page==='premorc'){c.innerHTML=premHTML();initPremOrc();}
   else if(page==='orcamento'){c.innerHTML=orcHTML();initOrcamento();}
   else if(page==='dreorc'){c.innerHTML=dreoPageHTML();initDreOrc();}
+  else if(page==='dreoc'){c.innerHTML=drcPageHTML();initDrc();}
   else if(page==='projecao'){c.innerHTML=projecaoHTML();initProjecao();}
   else if(page==='endividamento'){c.innerHTML=endHTML();initEnd();}
   else if(page==='estoque'){c.innerHTML=estoqueHTML();initEstoque();}
@@ -6888,6 +6890,135 @@ async function initDreOrc(){
   await dreoCarregar();dreoDesenhar();
 }
 function dreoNav(el){setPage('dreorc',el);document.getElementById('topbarTitle').textContent='Orçamento — DRE Orçado';document.getElementById('nav-orcamento').classList.add('open');document.getElementById('orc-sub').classList.add('open');}
+// ══════════════════════════════════════════════
+// DRE ORÇADO × REALIZADO — compara o DRE Orçado (orcamento_dre) com o DRE realizado (fato_vendas + fato_despesas)
+// • Realizado = só meses com despesas lançadas (mesmo critério da calibração do DRE Orçado).
+// • Só entram meses com orçado gravado; meses sem orçado são ignorados.
+// • Forecast = meses fechados com o realizado + meses restantes com o orçado (calculado na hora, não é gravado).
+// • Sinais: receitas positivas, despesas negativas — Δ = realizado − orçado, então Δ > 0 é sempre favorável.
+// ══════════════════════════════════════════════
+var DRC={ano:2026,o:{},mO:[],carregado:false,erro:'',abertos:{},pDe:1,pAte:12,pSig:''};
+function drcZ(){return dreoZ();}
+function drcMesesFechados(ano){ // por mês (0..11): índice no DRE_TOPLINE se o mês tem despesas lançadas; senão null
+  var mc=(DRE_TOPLINE&&DRE_TOPLINE.mesesChave)||[],out=[null,null,null,null,null,null,null,null,null,null,null,null];
+  mc.forEach(function(k,i){
+    if(String(k).slice(0,4)!==String(ano))return;
+    var s=0;Object.keys(DESPESAS_DADOS||{}).forEach(function(c){s+=Math.abs((DESPESAS_DADOS[c]||[])[i]||0);});
+    if(s>0)out[parseInt(String(k).slice(5,7),10)-1]=i;
+  });
+  return out;
+}
+function drcRealizado(ano){
+  var ix=drcMesesFechados(ano),D=DRE_TOPLINE,v={RB:drcZ(),DESC:drcZ(),TROC:drcZ(),IMP:drcZ(),CMV:drcZ(),PC:drcZ()},fech=[];
+  ix.forEach(function(i,m){
+    fech[m]=(i!==null);if(i===null)return;
+    v.RB[m]=D.receitaBruta[i]||0;v.DESC[m]=D.descontosAbatimentos[i]||0;v.CMV[m]=D.custoProduto[i]||0;v.PC[m]=D.politicaComercial[i]||0;
+  });
+  Object.keys(DESPESAS_DADOS||{}).forEach(function(c){
+    var a=drcZ(),tem=false;
+    ix.forEach(function(i,m){if(i===null)return;var x=(DESPESAS_DADOS[c]||[])[i]||0;a[m]=x;if(x)tem=true;});
+    if(tem)v[c]=a;
+  });
+  return {v:v,fech:fech};
+}
+function drcResumo(g,vl){
+  var RL=dreoSoma(dreoSoma(g('RB'),g('DESC')),dreoSoma(g('TROC'),g('IMP')));
+  var MB=dreoSoma(dreoSoma(RL,g('CMV')),g('PC')),ac=MB.slice(),R={RL:RL,MB:MB};
+  ESTRUTURA_DESPESAS.forEach(function(b){b.linhas.forEach(function(l){if(l.resultado)R[l.codigo]=ac.slice();else ac=dreoSoma(ac,vl(l));});});
+  return R;
+}
+function drcSel(a,mask){var s=0;for(var i=0;i<12;i++)if(mask[i])s+=(a[i]||0);return s;}
+function drcCtx(){
+  var RR=drcRealizado(DRC.ano),Z=drcZ(),fech=RR.fech;
+  var gO=function(c){return DRC.o[c]||Z;},gR=function(c){return RR.v[c]||Z;};
+  var gF=function(c){var o=gO(c),r=gR(c);return o.map(function(x,i){return fech[i]?r[i]:x;});};
+  var vO=function(l){return dreoVal(l,DRC.o);},vR=function(l){return dreoVal(l,RR.v);};
+  var vF=function(l){var o=vO(l),r=vR(l);return o.map(function(x,i){return fech[i]?r[i]:x;});};
+  var P=[],C=[];
+  for(var i=0;i<12;i++){var no=!!DRC.mO[i]&&(i+1>=DRC.pDe&&i+1<=DRC.pAte);P[i]=no;C[i]=no&&!!fech[i];}
+  return {fech:fech,P:P,C:C,
+    O:{g:gO,v:vO,S:drcResumo(gO,vO)},R:{g:gR,v:vR,S:drcResumo(gR,vR)},F:{g:gF,v:vF,S:drcResumo(gF,vF)}};
+}
+function drcRow(lbl,a,X,cls,nivel,toggle,aberto,codigo){
+  // a = {o:[12],r:[12],f:[12]}
+  var oP=drcSel(a.o,X.P),oC=drcSel(a.o,X.C),rC=drcSel(a.r,X.C),fP=drcSel(a.f,X.P),show8=X.show8;
+  var h='<tr class="'+(cls||'')+'"'+(toggle?' onclick="drcToggle(\''+codigo+'\')"':'')+'><td style="padding-left:'+(12+(nivel||0)*18)+'px">'+(toggle?'<span class="qd-caret'+(aberto?' open':'')+'">▸</span>':'')+(codigo?'<span class="qd-codigo">'+codigo+'</span>':'')+lbl+'</td>';
+  h+='<td>'+despFmt(oP)+'</td>';
+  if(show8)h+='<td>'+despFmt(oC)+'</td>';
+  h+='<td>'+despFmt(rC)+'</td>'+orcCelDelta(oC,rC,1)+'<td class="orc-fc">'+despFmt(fP)+'</td>'+orcCelDelta(oP,fP,1)+'</tr>';
+  return h;
+}
+function drcLinha(l,nivel,X){
+  var tem=!!(l.filhos&&l.filhos.length)&&!(DRC.o[l.codigo]||X.rv[l.codigo]);
+  var ab=!!DRC.abertos[l.codigo];
+  var h=drcRow(l.nome,{o:X.O.v(l),r:X.R.v(l),f:X.F.v(l)},X,tem?'qd-grupo':'',nivel,tem,ab,l.codigo);
+  if(tem&&ab)l.filhos.forEach(function(f){h+=drcLinha(f,nivel+1,X);});
+  return h;
+}
+function drcToggle(c){DRC.abertos[c]=!DRC.abertos[c];drcDesenhar();}
+function drcExpandir(ab){
+  function walk(ls){ls.forEach(function(l){if(l.filhos){DRC.abertos[l.codigo]=ab;walk(l.filhos);}});}
+  ESTRUTURA_DESPESAS.forEach(function(b){walk(b.linhas);});if(!ab)DRC.abertos={};drcDesenhar();
+}
+function drcTabela(X){
+  var s8=X.show8,nc=s8?8:7,h='<div class="dre-frz-wrap"><table class="dre-table dre-frz"><thead><tr><th style="min-width:300px">Conta</th><th>Orçado</th>'+(s8?'<th>Orçado (meses fechados)</th>':'')+'<th>Realizado</th><th>Δ R$</th><th>Δ %</th><th class="orc-fc">Forecast</th><th>Δ Fcst R$</th><th>Δ Fcst %</th></tr></thead><tbody>';
+  var tops=[['RB','(+) Receita Bruta'],['DESC','(-) Descontos e Abatimentos'],['TROC','(-) Trocas e Devoluções'],['IMP','(-) Impostos sobre Vendas']];
+  tops.forEach(function(t){h+=drcRow(t[1],{o:X.O.g(t[0]),r:X.R.g(t[0]),f:X.F.g(t[0])},X,'',0);});
+  h+=drcRow('= Receita Líquida',{o:X.O.S.RL,r:X.R.S.RL,f:X.F.S.RL},X,'highlight',0);
+  h+=drcRow('(-) Custo Produto (CMV)',{o:X.O.g('CMV'),r:X.R.g('CMV'),f:X.F.g('CMV')},X,'',0);
+  h+=drcRow('(+) Política Comercial (verbas de ciclo)',{o:X.O.g('PC'),r:X.R.g('PC'),f:X.F.g('PC')},X,'',0);
+  h+=drcRow('= Margem Bruta',{o:X.O.S.MB,r:X.R.S.MB,f:X.F.S.MB},X,'highlight',0);
+  ESTRUTURA_DESPESAS.forEach(function(b){
+    h+='<tr class="qd-bloco"><td colspan="'+(nc+1)+'"><span class="qd-bloco-t">'+b.bloco+'</span></td></tr>';
+    b.linhas.forEach(function(l){
+      if(l.resultado)h+=drcRow(l.nome,{o:X.O.S[l.codigo],r:X.R.S[l.codigo],f:X.F.S[l.codigo]},X,'highlight',0);
+      else h+=drcLinha(l,0,X);
+    });
+  });
+  return h+'</tbody></table></div>';
+}
+function drcPeriodoUI(){
+  var opt=function(sel){var s='';for(var i=1;i<=12;i++)s+='<option value="'+i+'"'+(i===sel?' selected':'')+'>'+ORC_M[i-1]+'</option>';return s;};
+  return '<div class="orc-head" style="margin:.5rem 0"><div class="orc-sel"><label>Período: de</label><select onchange="drcSetPer(this.value,'+DRC.pAte+')">'+opt(DRC.pDe)+'</select></div><div class="orc-sel"><label>até</label><select onchange="drcSetPer('+DRC.pDe+',this.value)">'+opt(DRC.pAte)+'</select></div><button class="qd-btn" onclick="drcSetPer(1,12)">Ano todo</button><button class="qd-btn" onclick="drcYTD()">Até o último mês fechado</button></div>';
+}
+function drcSetPer(de,ate){DRC.pDe=parseInt(de);DRC.pAte=parseInt(ate);if(DRC.pDe>DRC.pAte)DRC.pAte=DRC.pDe;drcDesenhar();}
+function drcYTD(){
+  var RR=drcRealizado(DRC.ano),ult=0;for(var i=0;i<12;i++)if(RR.fech[i]&&DRC.mO[i])ult=i+1;
+  DRC.pDe=1;DRC.pAte=ult||12;drcDesenhar();
+}
+function drcPageHTML(){
+  return '<div class="prem-intro"><b>DRE Orçado × Realizado</b> — compara o DRE Orçado gravado com o DRE realizado, linha a linha, por filial. <b>Realizado</b> = meses com despesas lançadas (as demais ficam fora da comparação); só entram meses com orçado gravado. <b>Forecast</b> = meses fechados com o realizado + meses restantes com o orçado (calculado na hora, não é gravado). Δ = realizado − orçado: <span class="orc-pos">verde</span> = favorável (entrou mais ou saiu menos), <span class="orc-neg">vermelho</span> = desfavorável. Despesas aparecem entre parênteses (negativas).</div><div class="orc-status" id="drc-status" style="margin:0 0 .75rem"></div><div id="drc-corpo"></div>';
+}
+function drcDesenhar(){
+  var el=document.getElementById('drc-corpo');if(!el)return;
+  var wrap=el.querySelector('.dre-frz-wrap'),sl=wrap?wrap.scrollLeft:0,st=wrap?wrap.scrollTop:0;
+  var anos=[2026,2027,2028,2029],X=drcCtx();X.rv=drcRealizado(DRC.ano).v;
+  var nP=X.P.filter(Boolean).length,nC=X.C.filter(Boolean).length;X.show8=(nP!==nC);
+  var mesesOrc=ORC_M.filter(function(m,i){return DRC.mO[i];}),mesesFech=ORC_M.filter(function(m,i){return X.fech[i]&&DRC.mO[i];});
+  var info=!DRC.carregado?'Carregando…':(!mesesOrc.length?'Nenhum DRE orçado gravado para '+DRC.ano+' nesta filial — use Orçamento → DRE Orçado → Gerar.':
+    'Meses com orçado: '+mesesOrc.join(', ')+' · meses fechados no realizado (com orçado): '+(mesesFech.length?mesesFech.join(', '):'nenhum')+(X.show8?' · o período inclui meses ainda abertos: “Orçado” = período inteiro; “Orçado (meses fechados)” é a base do Δ do realizado':''));
+  var h='<div class="chart-card"><div class="qd-header"><div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap"><div class="orc-sel"><label>Ano</label><select onchange="drcAno(this.value)">'
+   +anos.map(function(a){return '<option value="'+a+'"'+(a===DRC.ano?' selected':'')+'>'+a+'</option>';}).join('')+'</select></div>'
+   +'<div><div class="chart-title">DRE Orçado × Realizado '+DRC.ano+' — '+nomeFilial()+'</div><div class="chart-sub">'+info+'</div></div></div>'
+   +'<div style="white-space:nowrap"><button class="qd-btn" onclick="drcExpandir(true)">Expandir tudo</button><button class="qd-btn" onclick="drcExpandir(false)">Recolher</button></div></div>'
+   +(DRC.erro?'<div class="qd-aviso">'+DRC.erro+'</div>':'')+drcPeriodoUI()+(mesesOrc.length?drcTabela(X):'')+'</div>';
+  el.innerHTML=h;
+  var w2=el.querySelector('.dre-frz-wrap');if(w2){w2.scrollLeft=sl;w2.scrollTop=st;}
+}
+async function drcCarregar(){
+  DRC.o={};DRC.mO=[false,false,false,false,false,false,false,false,false,false,false,false];DRC.erro='';
+  var cid=clienteIdAtual(),from=0,ps=1000;
+  while(true){
+    var r=await sb.from('orcamento_dre').select('mes,codigo,valor').eq('cliente_id',cid).eq('ano',DRC.ano).range(from,from+ps-1);
+    if(r.error){DRC.erro='Não foi possível carregar o DRE orçado.';console.error(r.error);break;}
+    (r.data||[]).forEach(function(x){var a=DRC.o[x.codigo]||(DRC.o[x.codigo]=drcZ());a[x.mes-1]=parseFloat(x.valor);DRC.mO[x.mes-1]=true;});
+    if((r.data||[]).length<ps)break;from+=ps;
+  }
+  DRC.carregado=true;
+}
+async function drcAno(a){DRC.ano=parseInt(a);DRC.pDe=1;DRC.pAte=12;DRC.carregado=false;drcDesenhar();await drcCarregar();drcDesenhar();}
+async function initDrc(){drcDesenhar();await drcCarregar();drcDesenhar();}
+function drcNav(el){setPage('dreoc',el);document.getElementById('topbarTitle').textContent='Orçamento — DRE Orçado × Realizado';document.getElementById('nav-orcamento').classList.add('open');document.getElementById('orc-sub').classList.add('open');}
 async function dreoEdit(inp){
   var c=inp.getAttribute('data-c'),i=parseInt(inp.getAttribute('data-i')),s=String(inp.value||'').replace(/[^0-9,.\-]/g,'').replace(/\./g,'').replace(',','.'),x=s?parseFloat(s):0;
   if(isNaN(x))x=0;
