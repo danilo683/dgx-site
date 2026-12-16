@@ -7,7 +7,7 @@
   const ANO_ORC = 2027;
   const RECEITAS = ['rec_hawks','rec_fnyx','rec_outros'];
   const DESPESAS = [
-    ['prolabore','Pró-labore e INSS'], ['contador','Contador'], ['ferramentas','Ferramentas e assinaturas'],
+    ['prolabore','Pró-labore (líquido)'], ['inss','INSS'], ['contador','Contador'], ['ferramentas','Ferramentas e assinaturas'],
     ['deslocamento','Deslocamento e viagens'], ['marketing','Marketing'], ['tarifas','Tarifas bancárias'], ['outras','Outras despesas'],
   ];
   const nome = (c, ano) => ({
