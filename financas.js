@@ -154,6 +154,42 @@
       linha('Saldo final', f.final, { cls: 'res', total: f.final[11] }));
   }
 
+  /* ── Gráficos (SVG, um eixo só) ── */
+  const curto = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : num(v).replace('–', '0');
+  const reais = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // barras: [{nome, cor, vals}]  linhas: [{nome, cor, vals}]
+  function grafico(titulo, barras, linhas) {
+    const W = Math.max(300, Math.min((root.clientWidth || 700) - 2, 1100)), H = 230, L = 52, R = 14, T = 22, B = 24;
+    const todos = [0, ...[...barras, ...linhas].flatMap(x => x.vals)];
+    const bruto = (Math.max(...todos) - Math.min(...todos)) / 4 || 250;
+    const base = Math.pow(10, Math.floor(Math.log10(bruto)));
+    const passo = [1, 2, 2.5, 5, 10].map(f => f * base).find(v => v >= bruto);
+    const min = Math.floor(Math.min(...todos) / passo) * passo;
+    const max = Math.max(Math.ceil(Math.max(...todos) / passo) * passo, min + passo);
+    const col = (W - L - R) / 12, x = i => L + col * (i + .5), y = v => T + (max - v) / (max - min) * (H - T - B);
+    let g = '';
+    for (let v = min; v <= max + passo / 2; v += passo) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${Math.abs(v) < .01 ? 'zero' : 'grade'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${curto(v)}</text>`;
+    MESES.forEach((m, i) => g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${W < 500 ? m[0] : m}</text>`);
+    const bw = Math.min(16, (col - 6) / (barras.length || 1));
+    barras.forEach((b, k) => b.vals.forEach((v, i) => {
+      if (Math.abs(v) < .005) return;
+      const bx = x(i) - (bw * barras.length + 2 * (barras.length - 1)) / 2 + k * (bw + 2);
+      const h = Math.abs(y(v) - y(0)), r = Math.min(4, h, bw / 2);
+      g += `<path fill="${b.cor}" d="M${bx},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z"/>`;
+    }));
+    linhas.forEach(l => {
+      g += `<polyline fill="none" stroke="${l.cor}" stroke-width="2" points="${l.vals.map((v, i) => x(i) + ',' + y(v)).join(' ')}"/>`;
+      l.vals.forEach((v, i) => g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${l.cor}" stroke="var(--bg2)" stroke-width="2"/>`);
+      g += `<text class="rot" x="${W - R}" y="${y(l.vals[11]) - 9}" text-anchor="end">${curto(l.vals[11])}</text>`;
+    });
+    const series = [...barras, ...linhas];
+    MESES.forEach((m, i) => g += `<rect class="alvo" x="${L + col * i}" y="${T}" width="${col}" height="${H - T - B}" data-dica="${esc(m + ' · ' + series.map(s => s.nome + ': ' + reais(s.vals[i])).join(' · '))}"><title>${esc(m + '\n' + series.map(s => s.nome + ': ' + reais(s.vals[i])).join('\n'))}</title></rect>`);
+    return `<figure class="fn-graf"><figcaption>${titulo}</figcaption>${series.length > 1 ? `<div class="fn-leg">${series.map(s => `<span><i style="background:${s.cor}"></i>${s.nome}</span>`).join('')}</div>` : ''}<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${titulo}">${g}</svg><div class="fn-dica" role="status">Toque em um mês para ver os valores.</div></figure>`;
+  }
+  const grafResultado = m => grafico('Resultado por mês', [], [{ nome: 'Resultado', cor: '#3987e5', vals: dre(m).resultado }]);
+  const grafCaixa = f => grafico('Caixa: entradas, saídas e saldo', [{ nome: 'Entradas', cor: '#3987e5', vals: f.entradas }, { nome: 'Saídas', cor: '#d95926', vals: f.saidas }], [{ nome: 'Saldo', cor: '#199e70', vals: f.final }]);
+
   /* ── Telas ── */
   const botoes = (attr, lista, ativo) => lista.map(([id, r]) => `<button type="button" data-${attr}="${id}" class="${String(ativo) === String(id) ? 'on' : ''}">${r}</button>`).join('');
   const campo = (chave, rotulo, valor, dica) => `<label class="fn-par">${rotulo}<input data-par="${chave}" inputmode="decimal" value="${valor == null ? '' : dec(valor)}" placeholder="${dica || '0'}"></label>`;
@@ -186,19 +222,19 @@
         <div class="fn-acoes"><button type="button" class="primary" data-salvarnotas>Salvar</button><span class="fn-nota" id="fn-notas-status" role="status"></span></div>`;
     } else if (aba !== 'orc') {
       h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('ano', [[2026, '2026'], [2027, '2027']], ano)}</div>${aba === 'fluxo' ? campo('saldo_2026', 'Saldo em 01/01/2026', par.saldo_2026) : ''}</div>`;
-      if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano) + '<p class="fn-nota">Realizado por competência.</p>';
-      else { const m = agrega(lanc, 'data_caixa', ano); h += tabelaFluxo(m, fluxo(m, saldoReal(ano)), ano) + '<p class="fn-nota">Realizado pela data em que o dinheiro entrou ou saiu.</p>'; }
+      if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano) + '<p class="fn-nota">Realizado por competência.</p>' + grafResultado(agrega(lanc, 'competencia', ano));
+      else { const m = agrega(lanc, 'data_caixa', ano); h += tabelaFluxo(m, fluxo(m, saldoReal(ano)), ano) + '<p class="fn-nota">Realizado pela data em que o dinheiro entrou ou saiu. Saídas incluem a distribuição de lucros.</p>' + grafCaixa(fluxo(m, saldoReal(ano))); }
       h += blocoLancamentos();
     } else {
       h += `<div class="fn-tabs sm">${botoes('sub', [['o1', 'DRE Orçado 1'], ['o2', 'DRE Orçado 2 (estresse)'], ['of', 'Fluxo Orçado']], subaba)}</div>`;
       if (subaba === 'of') {
         const { m, f } = fluxoOrcado(cenFluxo);
         h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('cen', [[1, 'Cenário 1'], [2, 'Cenário 2']], cenFluxo)}</div>${campo('saldo_orc_2027', 'Saldo em 01/01/2027', par.saldo_orc_2027, 'do realizado')}</div>` +
-          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento e Simples no mês seguinte ao serviço. A distribuição de lucros é editável aqui.</p>';
+          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento e Simples no mês seguinte ao serviço. A distribuição de lucros é editável aqui.</p>' + grafCaixa(f);
       } else {
         const cen = subaba === 'o2' ? 2 : 1;
         h += `<div class="fn-barra">${campo('aliquota', 'Simples (%)', aliquota())}${cen === 2 && Object.keys(orc[2]).length ? '<button type="button" data-reset>Voltar ao cenário 1</button>' : ''}</div>` +
-          tabelaDre(orcado(orc, cen, aliquota()), ANO_ORC, cen) +
+          tabelaDre(orcado(orc, cen, aliquota()), ANO_ORC, cen) + grafResultado(orcado(orc, cen, aliquota())) +
           `<p class="fn-nota">Orçamento ${ANO_ORC}. ${cen === 2 ? 'Segue o cenário 1 até você editar; células alteradas ficam destacadas.' : 'Edite qualquer mês; o Simples é calculado sozinho.'}</p>`;
       }
     }
@@ -345,6 +381,13 @@
 #financas-container .fn-cel.alt{border-color:#facc15;color:#facc15}
 .fn-notas{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text2);margin-bottom:10px}
 #financas-container textarea{width:100%;font-family:var(--body);font-size:14px;line-height:1.6;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px;resize:vertical}
+.fn-graf{margin-top:18px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:12px 0 10px;overflow:hidden}
+.fn-graf figcaption{font-size:14px;font-weight:600;padding:0 12px}
+.fn-graf svg{display:block;max-width:100%;height:auto}.fn-graf text{fill:var(--text2);font-size:11px}.fn-graf text.rot{fill:var(--text);font-weight:600}
+.fn-graf .grade{stroke:var(--border)}.fn-graf .zero{stroke:var(--border2);stroke-width:1.5}.fn-graf .alvo{fill:transparent;cursor:pointer}
+.fn-graf .alvo:hover{fill:rgba(255,255,255,.05)}
+.fn-leg{display:flex;flex-wrap:wrap;gap:12px;padding:4px 12px 0;font-size:12px;color:var(--text2)}.fn-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.fn-dica{font-size:12px;color:var(--text2);padding:4px 12px 0}
 .fn-nota{font-size:12px;color:var(--text2);margin-top:8px}
 .fn-h{font-family:var(--display);font-size:18px;margin:24px 0 10px}
 .fn-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -367,6 +410,7 @@
         else if (ev.target.dataset.par) salvaPar(ev.target);
       });
       root.addEventListener('input', ev => { if (ev.target.id === 'fn-notas') notas = ev.target.value; });
+      root.addEventListener('click', ev => { const a = ev.target.closest('.alvo'); if (a) a.closest('figure').querySelector('.fn-dica').textContent = a.dataset.dica; });
       root.addEventListener('submit', ev => { ev.preventDefault(); salvaLancamento(ev.target); });
       root.innerHTML = '<p class="fn-nota">Carregando…</p>';
     }
