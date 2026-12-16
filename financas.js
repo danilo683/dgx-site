@@ -68,6 +68,7 @@
 
   /* ── Estado ── */
   let root, lanc = [], orc = { 1: {}, 2: {} }, par = {}, aba = 'dre', subaba = 'o1', cenFluxo = 1, ano = 2026, editId = null;
+  const fechado = {};   // grupos recolhidos: rec, desp
   const aliquota = () => par.aliquota != null ? par.aliquota : 6;
 
   // Saldo de abertura do realizado: parâmetro de 01/01/2026 + movimentos dos anos anteriores.
@@ -114,8 +115,13 @@
     }).join('');
     const t = o.total !== undefined ? o.total : total(vals);
     const tt = o.pct ? (t == null ? '–' : t.toFixed(0) + '%') : num(t);
-    return `<tr class="${cls}"><th scope="row">${esc(rotulo)}</th>${tds}<td class="tot${t < -0.004 ? ' neg' : ''}">${tt}</td></tr>`;
+    const th = o.grupo
+      ? `<button type="button" class="fn-grp" data-grupo="${o.grupo}" aria-expanded="${!fechado[o.grupo]}"><span aria-hidden="true">${fechado[o.grupo] ? '▸' : '▾'}</span> ${esc(rotulo)}</button>`
+      : esc(rotulo);
+    return `<tr class="${cls}"><th scope="row">${th}</th>${tds}<td class="tot${t < -0.004 ? ' neg' : ''}">${tt}</td></tr>`;
   }
+  // Linhas-filhas de um grupo: somem quando ele está recolhido.
+  const filhas = (grupo, html) => fechado[grupo] ? '' : html;
   const tabela = corpo => `<div class="fn-scroll"><table class="fn-t"><thead><tr><th></th>${MESES.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
 
   function tabelaDre(m, a, cen) {
@@ -124,12 +130,12 @@
     const margem = d.bruta.map((b, i) => b ? d.resultado[i] / b * 100 : null);
     const tb = total(d.bruta);
     return tabela(
-      linha('Receita bruta', d.bruta, { cls: 'grp' }) +
-      RECEITAS.map(c => linha(nome(c, a), m[c], ed(c))).join('') +
+      linha('Receita bruta', d.bruta, { cls: 'grp', grupo: 'rec' }) +
+      filhas('rec', RECEITAS.map(c => linha(nome(c, a), m[c], ed(c))).join('')) +
       linha(`(−) ${nome('simples')}`, m.simples) +
       linha('Receita líquida', d.liquida, { cls: 'grp' }) +
-      linha('(−) Despesas', d.despesas, { cls: 'grp' }) +
-      DESPESAS.map(x => linha(x[1], m[x[0]], ed(x[0]))).join('') +
+      linha('(−) Despesas', d.despesas, { cls: 'grp', grupo: 'desp' }) +
+      filhas('desp', DESPESAS.map(x => linha(x[1], m[x[0]], ed(x[0]))).join('')) +
       linha('Resultado', d.resultado, { cls: 'res' }) +
       linha('Margem', margem, { pct: true, total: tb ? total(d.resultado) / tb * 100 : null }));
   }
@@ -137,13 +143,13 @@
   function tabelaFluxo(m, f, a, cen) {
     return tabela(
       linha('Saldo inicial', f.inicial, { cls: 'grp', total: f.inicial[0] }) +
-      linha('Entradas', f.entradas, { cls: 'grp' }) +
-      RECEITAS.map(c => linha(nome(c, a), m[c], { indent: true })).join('') +
-      (m.aporte ? linha(nome('aporte'), m.aporte, { indent: true }) : '') +
-      linha('(−) Saídas', f.saidas, { cls: 'grp' }) +
-      linha(nome('simples'), f.imposto, { indent: true }) +
-      DESPESAS.map(x => linha(x[1], m[x[0]], { indent: true })).join('') +
-      linha(nome('distribuicao'), m.distribuicao, cen ? { indent: true, edit: 'distribuicao', cen } : { indent: true }) +
+      linha('Entradas', f.entradas, { cls: 'grp', grupo: 'rec' }) +
+      filhas('rec', RECEITAS.map(c => linha(nome(c, a), m[c], { indent: true })).join('') +
+        (m.aporte ? linha(nome('aporte'), m.aporte, { indent: true }) : '')) +
+      linha('(−) Saídas', f.saidas, { cls: 'grp', grupo: 'desp' }) +
+      filhas('desp', linha(nome('simples'), f.imposto, { indent: true }) +
+        DESPESAS.map(x => linha(x[1], m[x[0]], { indent: true })).join('') +
+        linha(nome('distribuicao'), m.distribuicao, cen ? { indent: true, edit: 'distribuicao', cen } : { indent: true })) +
       linha('Geração de caixa', f.geracao, { cls: 'grp' }) +
       linha('Saldo final', f.final, { cls: 'res', total: f.final[11] }));
   }
@@ -278,7 +284,8 @@
     const b = ev.target.closest('button');
     if (!b || b.type === 'submit') return;
     const d = b.dataset;
-    if (d.aba) aba = d.aba;
+    if (d.grupo) fechado[d.grupo] = !fechado[d.grupo];
+    else if (d.aba) aba = d.aba;
     else if (d.ano) { ano = +d.ano; editId = null; }
     else if (d.sub) subaba = d.sub;
     else if (d.cen) cenFluxo = +d.cen;
@@ -310,6 +317,7 @@
 .fn-par{font-size:12.5px;color:var(--text2);display:flex;gap:8px;align-items:center}
 #financas-container input,#financas-container select{font-family:var(--body);font-size:14px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;min-width:0}
 .fn-par input{width:120px}
+#financas-container .fn-grp{background:none;border:0;padding:0;border-radius:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .fn-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
 .fn-t{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fn-t th,.fn-t td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--border)}
