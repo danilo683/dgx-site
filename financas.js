@@ -76,14 +76,17 @@
     for (let y = 2026; y < a; y++) s = fluxo(agrega(lanc, 'data_caixa', y), s).final[11];
     return s;
   }
-  // Fluxo orçado: recebe no próprio mês e paga o Simples no mês seguinte (jan = receita realizada de dez anterior).
+  // Fluxo orçado: a nota sai no fim do mês do serviço; recebimento e Simples caem no mês seguinte.
+  // Janeiro usa o dezembro anterior realizado; sem lançamento, repete o valor de janeiro.
   function fluxoOrcado(cen) {
     const m = orcado(orc, cen, aliquota());
     const real = agrega(lanc, 'competencia', ANO_ORC - 1);
-    const dez = cent(RECEITAS.reduce((s, c) => s + real[c][11], 0) * aliquota() / 100);
+    const caixa = { ...m };
+    RECEITAS.forEach(c => caixa[c] = [real[c][11] || m[c][0], ...m[c].slice(0, 11)]);
+    const dez = cent(RECEITAS.reduce((s, c) => s + caixa[c][0], 0) * aliquota() / 100);
     const pago = [dez, ...m.simples.slice(0, 11)];
     const abertura = par.saldo_orc_2027 != null ? par.saldo_orc_2027 : saldoReal(ANO_ORC);
-    return { m, f: fluxo(m, abertura, pago) };
+    return { m: caixa, f: fluxo(caixa, abertura, pago) };
   }
 
   /* ── Formatação ── */
@@ -182,7 +185,7 @@
       if (subaba === 'of') {
         const { m, f } = fluxoOrcado(cenFluxo);
         h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('cen', [[1, 'Cenário 1'], [2, 'Cenário 2']], cenFluxo)}</div>${campo('saldo_orc_2027', 'Saldo em 01/01/2027', par.saldo_orc_2027, 'do realizado')}</div>` +
-          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento no próprio mês e Simples no mês seguinte. A distribuição de lucros é editável aqui.</p>';
+          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento e Simples no mês seguinte ao serviço. A distribuição de lucros é editável aqui.</p>';
       } else {
         const cen = subaba === 'o2' ? 2 : 1;
         h += `<div class="fn-barra">${campo('aliquota', 'Simples (%)', aliquota())}${cen === 2 && Object.keys(orc[2]).length ? '<button type="button" data-reset>Voltar ao cenário 1</button>' : ''}</div>` +
