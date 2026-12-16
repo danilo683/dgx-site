@@ -124,7 +124,7 @@
   const filhas = (grupo, html) => fechado[grupo] ? '' : html;
   const tabela = corpo => `<div class="fn-scroll"><table class="fn-t"><thead><tr><th></th>${MESES.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
 
-  function tabelaDre(m, a, cen) {
+  function tabelaDre(m, a, cen, retiradas) {
     const d = dre(m);
     const ed = c => cen ? { indent: true, edit: c, cen } : { indent: true };
     const margem = d.bruta.map((b, i) => b ? d.resultado[i] / b * 100 : null);
@@ -137,7 +137,9 @@
       linha('(−) Despesas', d.despesas, { cls: 'grp', grupo: 'desp' }) +
       filhas('desp', DESPESAS.map(x => linha(x[1], m[x[0]], ed(x[0]))).join('')) +
       linha('Resultado', d.resultado, { cls: 'res' }) +
-      linha('Margem', margem, { pct: true, total: tb ? total(d.resultado) / tb * 100 : null }));
+      linha('Margem', margem, { pct: true, total: tb ? total(d.resultado) / tb * 100 : null }) +
+      // Informativa: não altera o resultado; é a mesma retirada que sai no fluxo de caixa.
+      linha('Retiradas (lucros)', retiradas || m.distribuicao, cen ? { cls: 'ret', edit: 'distribuicao', cen } : { cls: 'ret' }));
   }
 
   function tabelaFluxo(m, f, a, cen) {
@@ -222,7 +224,7 @@
         <div class="fn-acoes"><button type="button" class="primary" data-salvarnotas>Salvar</button><span class="fn-nota" id="fn-notas-status" role="status"></span></div>`;
     } else if (aba !== 'orc') {
       h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('ano', [[2026, '2026'], [2027, '2027']], ano)}</div>${aba === 'fluxo' ? campo('saldo_2026', 'Saldo em 01/01/2026', par.saldo_2026) : ''}</div>`;
-      if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano) + '<p class="fn-nota">Realizado por competência.</p>' + grafResultado(agrega(lanc, 'competencia', ano));
+      if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano, null, agrega(lanc, 'data_caixa', ano).distribuicao) + '<p class="fn-nota">Realizado por competência.</p>' + grafResultado(agrega(lanc, 'competencia', ano));
       else { const m = agrega(lanc, 'data_caixa', ano); h += tabelaFluxo(m, fluxo(m, saldoReal(ano)), ano) + '<p class="fn-nota">Realizado pela data em que o dinheiro entrou ou saiu. Saídas incluem a distribuição de lucros.</p>' + grafCaixa(fluxo(m, saldoReal(ano))); }
       h += blocoLancamentos();
     } else {
@@ -230,7 +232,7 @@
       if (subaba === 'of') {
         const { m, f } = fluxoOrcado(cenFluxo);
         h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('cen', [[1, 'Cenário 1'], [2, 'Cenário 2']], cenFluxo)}</div>${campo('saldo_orc_2027', 'Saldo em 01/01/2027', par.saldo_orc_2027, 'do realizado')}</div>` +
-          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento e Simples no mês seguinte ao serviço. A distribuição de lucros é editável aqui.</p>' + grafCaixa(f);
+          tabelaFluxo(m, f, ANO_ORC, cenFluxo) + '<p class="fn-nota">Recebimento e Simples no mês seguinte ao serviço. A retirada de lucros é editável aqui e no DRE orçado.</p>' + grafCaixa(f);
       } else {
         const cen = subaba === 'o2' ? 2 : 1;
         h += `<div class="fn-barra">${campo('aliquota', 'Simples (%)', aliquota())}${cen === 2 && Object.keys(orc[2]).length ? '<button type="button" data-reset>Voltar ao cenário 1</button>' : ''}</div>` +
@@ -376,6 +378,7 @@
 .fn-t tr.grp>*{font-weight:600}.fn-t tr.grp>th:first-child{font-weight:600}
 .fn-t tr.ind>th:first-child{padding-left:20px;color:var(--text2)}
 .fn-t tr.res>*{background:var(--bg3)}.fn-t tr.res>th:first-child{background:var(--bg3);font-weight:700}.fn-t tr.res td{font-weight:700}
+.fn-t tr.ret>*{border-top:2px solid var(--border2)}
 .fn-t td.tot{font-weight:600;border-left:1px solid var(--border2)}.fn-t td.neg{color:#f87171}
 #financas-container .fn-cel{width:70px;text-align:right;padding:3px 6px;font-size:12.5px}
 #financas-container .fn-cel.alt{border-color:#facc15;color:#facc15}
