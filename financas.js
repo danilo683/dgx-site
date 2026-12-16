@@ -67,7 +67,7 @@
   }
 
   /* ── Estado ── */
-  let root, lanc = [], orc = { 1: {}, 2: {} }, par = {}, aba = 'dre', subaba = 'o1', cenFluxo = 1, ano = 2026, editId = null;
+  let root, lanc = [], orc = { 1: {}, 2: {} }, par = {}, aba = 'dre', subaba = 'o1', cenFluxo = 1, ano = 2026, editId = null, notas = '';
   const fechado = {};   // grupos recolhidos: rec, desp
   const aliquota = () => par.aliquota != null ? par.aliquota : 6;
 
@@ -180,8 +180,11 @@
   }
 
   function desenha() {
-    let h = `<div class="fn-tabs">${botoes('aba', [['dre', 'DRE'], ['fluxo', 'Fluxo de Caixa'], ['orc', 'Orçamento']], aba)}</div>`;
-    if (aba !== 'orc') {
+    let h = `<div class="fn-tabs">${botoes('aba', [['dre', 'DRE'], ['fluxo', 'Fluxo de Caixa'], ['orc', 'Orçamento'], ['notas', '📝 Notas']], aba)}</div>`;
+    if (aba === 'notas') {
+      h += `<label class="fn-notas">Premissas e anotações<textarea id="fn-notas" rows="22">${esc(notas)}</textarea></label>
+        <div class="fn-acoes"><button type="button" class="primary" data-salvarnotas>Salvar</button><span class="fn-nota" id="fn-notas-status" role="status"></span></div>`;
+    } else if (aba !== 'orc') {
       h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('ano', [[2026, '2026'], [2027, '2027']], ano)}</div>${aba === 'fluxo' ? campo('saldo_2026', 'Saldo em 01/01/2026', par.saldo_2026) : ''}</div>`;
       if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano) + '<p class="fn-nota">Realizado por competência.</p>';
       else { const m = agrega(lanc, 'data_caixa', ano); h += tabelaFluxo(m, fluxo(m, saldoReal(ano)), ano) + '<p class="fn-nota">Realizado pela data em que o dinheiro entrou ou saiu.</p>'; }
@@ -223,6 +226,9 @@
   async function carrega() {
     try {
       const [l, o, p] = await Promise.all(['dgx_lancamentos', 'dgx_orcamento', 'dgx_parametros'].map(tudo));
+      const n = await sb.from('dgx_notas').select('*');
+      if (n.error) throw n.error;
+      notas = n.data.length ? n.data[0].texto : '';
       lanc = l; orc = { 1: {}, 2: {} }; par = {};
       o.filter(r => r.ano === ANO_ORC).forEach(r => orc[r.cenario][r.codigo + '|' + r.mes] = Number(r.valor));
       p.forEach(r => par[r.chave] = Number(r.valor));
@@ -284,6 +290,14 @@
     const b = ev.target.closest('button');
     if (!b || b.type === 'submit') return;
     const d = b.dataset;
+    if ('salvarnotas' in d) {
+      const texto = root.querySelector('#fn-notas').value;
+      const { error } = await sb.from('dgx_notas').upsert({ id: 1, texto, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+      if (error) return aviso(error);
+      notas = texto;
+      root.querySelector('#fn-notas-status').textContent = 'Salvo';
+      return;
+    }
     if (d.grupo) fechado[d.grupo] = !fechado[d.grupo];
     else if (d.aba) aba = d.aba;
     else if (d.ano) { ano = +d.ano; editId = null; }
@@ -329,6 +343,8 @@
 .fn-t td.tot{font-weight:600;border-left:1px solid var(--border2)}.fn-t td.neg{color:#f87171}
 #financas-container .fn-cel{width:70px;text-align:right;padding:3px 6px;font-size:12.5px}
 #financas-container .fn-cel.alt{border-color:#facc15;color:#facc15}
+.fn-notas{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text2);margin-bottom:10px}
+#financas-container textarea{width:100%;font-family:var(--body);font-size:14px;line-height:1.6;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px;resize:vertical}
 .fn-nota{font-size:12px;color:var(--text2);margin-top:8px}
 .fn-h{font-family:var(--display);font-size:18px;margin:24px 0 10px}
 .fn-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -350,6 +366,7 @@
         if (ev.target.classList.contains('fn-cel')) salvaCelula(ev.target);
         else if (ev.target.dataset.par) salvaPar(ev.target);
       });
+      root.addEventListener('input', ev => { if (ev.target.id === 'fn-notas') notas = ev.target.value; });
       root.addEventListener('submit', ev => { ev.preventDefault(); salvaLancamento(ev.target); });
       root.innerHTML = '<p class="fn-nota">Carregando…</p>';
     }

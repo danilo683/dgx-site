@@ -32,4 +32,14 @@ begin
       with check (exists (select 1 from public.profiles p where p.id = auth.uid() and (p.is_admin is true or p.tipo = 'admin')))$p$, t || '_admin', t);
   end loop;
 end $$;
+create table if not exists public.dgx_notas (
+  id integer primary key check (id = 1),
+  texto text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.dgx_notas enable row level security;
+drop policy if exists dgx_notas_admin on public.dgx_notas;
+create policy dgx_notas_admin on public.dgx_notas for all to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and (p.is_admin is true or p.tipo = 'admin')))
+  with check (exists (select 1 from public.profiles p where p.id = auth.uid() and (p.is_admin is true or p.tipo = 'admin')));
 notify pgrst, 'reload schema';
