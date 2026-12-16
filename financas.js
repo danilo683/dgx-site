@@ -12,7 +12,7 @@
   ];
   const nome = (c, ano) => ({
     rec_hawks: ano >= 2027 ? 'Hauks' : 'Hawks', rec_fnyx: ano >= 2027 ? 'BLU' : 'Fnyx', rec_outros: 'Outros',
-    simples: 'Simples Nacional', distribuicao: 'Distribuição de lucros',
+    simples: 'Simples Nacional', aporte: 'Aporte do sócio', distribuicao: 'Distribuição de lucros',
   }[c] || (DESPESAS.find(d => d[0] === c) || [c, c])[1]);
 
   /* ── Cálculos ── */
@@ -25,7 +25,7 @@
   // Soma lançamentos por código e mês, usando competência (DRE) ou data de caixa (fluxo).
   function agrega(lanc, campo, ano) {
     const m = {};
-    [...RECEITAS, 'simples', ...DESPESAS.map(d => d[0]), 'distribuicao'].forEach(c => m[c] = zeros());
+    [...RECEITAS, 'simples', ...DESPESAS.map(d => d[0]), 'aporte', 'distribuicao'].forEach(c => m[c] = zeros());
     lanc.forEach(l => {
       const d = l[campo];
       if (!d || +d.slice(0, 4) !== ano || !m[l.codigo]) return;
@@ -56,7 +56,7 @@
   }
 
   function fluxo(m, saldoAbertura, simplesPago) {
-    const entradas = soma(...RECEITAS.map(c => m[c]));
+    const entradas = soma(...RECEITAS.map(c => m[c]), m.aporte || zeros());
     const imposto = simplesPago || m.simples;
     const saidas = soma(imposto, ...DESPESAS.map(d => m[d[0]]), m.distribuicao);
     const geracao = sub(entradas, saidas);
@@ -136,6 +136,7 @@
       linha('Saldo inicial', f.inicial, { cls: 'grp', total: f.inicial[0] }) +
       linha('Entradas', f.entradas, { cls: 'grp' }) +
       RECEITAS.map(c => linha(nome(c, a), m[c], { indent: true })).join('') +
+      (m.aporte ? linha(nome('aporte'), m.aporte, { indent: true }) : '') +
       linha('(−) Saídas', f.saidas, { cls: 'grp' }) +
       linha(nome('simples'), f.imposto, { indent: true }) +
       DESPESAS.map(x => linha(x[1], m[x[0]], { indent: true })).join('') +
@@ -153,7 +154,7 @@
       .sort((a, b) => b.competencia.localeCompare(a.competencia) || b.id - a.id);
     const e = lanc.find(l => l.id === editId);
     const hoje = new Date(), iso = new Date(hoje - hoje.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    const cats = [...RECEITAS, 'simples', ...DESPESAS.map(d => d[0]), 'distribuicao'];
+    const cats = [...RECEITAS, 'simples', ...DESPESAS.map(d => d[0]), 'aporte', 'distribuicao'];
     const br = d => d ? d.split('-').reverse().join('/') : 'em aberto';
     return `
       <h2 class="fn-h">${e ? 'Editar lançamento' : 'Novo lançamento'}</h2>
