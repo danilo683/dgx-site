@@ -218,10 +218,12 @@
   }
 
   function desenha() {
-    let h = `<div class="fn-tabs">${botoes('aba', [['dre', 'DRE'], ['fluxo', 'Fluxo de Caixa'], ['orc', 'Orçamento'], ['notas', '📝 Notas']], aba)}</div>`;
+    let h = `<div class="fn-tabs">${botoes('aba', [['dre', 'DRE'], ['fluxo', 'Fluxo de Caixa'], ['orc', 'Orçamento'], ['nfs', '🧾 Notas Fiscais'], ['notas', '📝 Notas']], aba)}</div>`;
     if (aba === 'notas') {
       h += `<label class="fn-notas">Premissas e anotações<textarea id="fn-notas" rows="22">${esc(notas)}</textarea></label>
         <div class="fn-acoes"><button type="button" class="primary" data-salvarnotas>Salvar</button><span class="fn-nota" id="fn-notas-status" role="status"></span></div>`;
+    } else if (aba === 'nfs') {
+      h += '<div id="fn-nfs"></div>';
     } else if (aba !== 'orc') {
       h += `<div class="fn-barra"><div class="fn-tabs sm">${botoes('ano', [[2026, '2026'], [2027, '2027']], ano)}</div>${aba === 'fluxo' ? campo('saldo_2026', 'Saldo em 01/01/2026', par.saldo_2026) : ''}</div>`;
       if (aba === 'dre') h += tabelaDre(agrega(lanc, 'competencia', ano), ano, null, agrega(lanc, 'data_caixa', ano).distribuicao) + '<p class="fn-nota">Realizado por competência.</p>' + grafResultado(agrega(lanc, 'competencia', ano));
@@ -243,6 +245,7 @@
     const x = root.querySelector('.fn-scroll'), sx = x ? x.scrollLeft : 0;
     root.innerHTML = h;
     const n = root.querySelector('.fn-scroll'); if (n) n.scrollLeft = sx;
+    if (aba === 'nfs' && window.dgxNfs) window.dgxNfs.render(root.querySelector('#fn-nfs'), { lanc: () => lanc, nome, receitas: RECEITAS, recarrega: carrega });
   }
 
   /* ── Dados ── */
@@ -392,6 +395,9 @@
 .fn-leg{display:flex;flex-wrap:wrap;gap:12px;padding:4px 12px 0;font-size:12px;color:var(--text2)}.fn-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 .fn-dica{font-size:12px;color:var(--text2);padding:4px 12px 0}
 .fn-nota{font-size:12px;color:var(--text2);margin-top:8px}
+.fn-up{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text2);border:1px dashed var(--border2);border-radius:var(--radius);padding:14px}
+.nf-ok{color:#4ade80}.nf-pend{color:#facc15}
+#fn-nfs .fn-lista input[type=date]{font-size:12.5px;padding:5px 8px}
 .fn-h{font-family:var(--display);font-size:18px;margin:24px 0 10px}
 .fn-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .fn-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2)}
@@ -417,6 +423,7 @@
       root.addEventListener('submit', ev => { ev.preventDefault(); salvaLancamento(ev.target); });
       root.innerHTML = '<p class="fn-nota">Carregando…</p>';
     }
+    if (window.dgxNfs) window.dgxNfs.recarrega();
     carrega();
   };
   window.__financas = { agrega, orcado, dre, fluxo, parseBR };
