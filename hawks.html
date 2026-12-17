@@ -6686,7 +6686,7 @@ async function genGravar(){
 // DRE ORÇADO — ano todo (Jan–Dez), por filial. Tabela Supabase: orcamento_dre (cliente_id, ano, mes, codigo, valor, cenario)
 // Receita Bruta = meta de sell-through considerada (× alavancas do cenário); demais linhas projetadas do histórico do DRE realizado.
 // ══════════════════════════════════════════════
-var DREO={ano:2027,v:{},carregado:false,erro:'',cenGer:'',ger:null,abertos:{}};
+var DREO={ano:2027,notas:{},v:{},carregado:false,erro:'',cenGer:'',ger:null,abertos:{}};
 var DREO_TOP=[['RB','(+) Receita Bruta'],['DESC','(-) Descontos e Abatimentos'],['TROC','(-) Trocas e Devoluções'],['IMP','(-) Impostos sobre Vendas']];
 var DREO_NATPOS={'11.2':1,'14.1':1,'14.2':1,'RB':1,'PC':1};
 var DREO_JUROS={'14.3.4':1,'14.3.5':1};
@@ -6774,7 +6774,7 @@ function dreoCel(c,i,val){
 function dreoLinha(l,nivel,RL,RLt){
   var v=DREO.v,vals=dreoVal(l,v),tot=vals.reduce(function(a,b){return a+b;},0);
   var tem=!!(l.filhos&&l.filhos.length)&&!v[l.codigo],folha=!(l.filhos&&l.filhos.length)||!!v[l.codigo],ab=!!DREO.abertos[l.codigo];
-  var h='<tr class="'+(tem?'qd-grupo':'')+'"'+(tem?' onclick="dreoToggle(\''+l.codigo+'\')"':'')+'><td style="padding-left:'+(12+nivel*18)+'px">'+(tem?'<span class="qd-caret'+(ab?' open':'')+'">▸</span>':'')+'<span class="qd-codigo">'+l.codigo+'</span>'+l.nome+'</td>';
+  var h='<tr class="'+(tem?'qd-grupo':'')+'"'+(tem?' onclick="dreoToggle(\''+l.codigo+'\')"':'')+'><td style="padding-left:'+(12+nivel*18)+'px">'+(tem?'<span class="qd-caret'+(ab?' open':'')+'">▸</span>':'')+'<span class="qd-codigo">'+l.codigo+'</span>'+l.nome+dreoNotaBtn(l.codigo)+'</td>';
   vals.forEach(function(x,i){
     var pct=(RL[i]&&x)?(x/RL[i]*100).toFixed(1)+'%':'—';
     h+=(folha?dreoCel(l.codigo,i,x):'<td'+(x===0?' class="qd-zero"':'')+'>'+despFmt(x)+'</td>')+'<td class="v-pct'+(x===0?' qd-zero':'')+'">'+pct+'</td>';
@@ -6789,7 +6789,7 @@ function dreoRowCalc(lbl,vals,RL,RLt,cls){
   return h+'<td>'+despFmt(tot)+'</td><td class="v-pct">'+((RLt&&tot)?(tot/RLt*100).toFixed(1)+'%':'—')+'</td></tr>';
 }
 function dreoRowTop(c,lbl,vals,RL,RLt){
-  var tot=vals.reduce(function(a,b){return a+b;},0),h='<tr><td style="padding-left:12px">'+lbl+'</td>';
+  var tot=vals.reduce(function(a,b){return a+b;},0),h='<tr><td style="padding-left:12px">'+lbl+dreoNotaBtn(c)+'</td>';
   vals.forEach(function(x,i){h+=dreoCel(c,i,x)+'<td class="v-pct">'+((RL[i]&&x)?(x/RL[i]*100).toFixed(1)+'%':'—')+'</td>';});
   return h+'<td>'+despFmt(tot)+'</td><td class="v-pct">'+((RLt&&tot)?(tot/RLt*100).toFixed(1)+'%':'—')+'</td></tr>';
 }
@@ -6867,12 +6867,48 @@ function dreoDesenhar(){
    +anos.map(function(a){return '<option value="'+a+'"'+(a===DREO.ano?' selected':'')+'>'+a+'</option>';}).join('')+'</select></div>'
    +'<div><div class="chart-title">DRE Orçado '+DREO.ano+' — '+nomeFilial()+'</div><div class="chart-sub">'+(tem?(DREO.cenGer?'Gerado com o cenário '+(PREM_CEN.filter(function(c){return c[0]===DREO.cenGer;})[0]||['',DREO.cenGer])[1]+' · ':'')+'células editáveis · clique nos grupos para expandir':'Nenhum DRE orçado gravado para este ano — use Gerar DRE orçado')+'</div></div></div>'
    +'<div style="white-space:nowrap"><button class="qd-btn" onclick="dreoGerarAbrir()" style="color:#00B4D8;border-color:#00B4D8">Gerar DRE orçado</button><button class="qd-btn" onclick="dreoExpandir(true)">Expandir tudo</button><button class="qd-btn" onclick="dreoExpandir(false)">Recolher</button></div></div>'
-   +(DREO.erro?'<div class="qd-aviso">'+DREO.erro+'</div>':'')+dreoTabela()+'</div>'+dreoBEHTML();
+   +(DREO.erro?'<div class="qd-aviso">'+DREO.erro+'</div>':'')+dreoTabela()+'</div>'+dreoNotasHTML()+dreoBEHTML();
   el.innerHTML=h;
   var w2=el.querySelector('.dre-frz-wrap');if(w2){w2.scrollLeft=sl;w2.scrollTop=st;}
 }
+// ── Notas por linha (premissas e origem dos números). Tabela: orcamento_notas (cliente_id, ano, codigo, texto); 'GERAL' = nota geral
+function dreoEsc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function dreoNotaNome(c){
+  if(c==='GERAL')return 'Nota geral';
+  var nome={CMV:'Custo Produto (CMV)',PC:'Política Comercial'}[c]||'';
+  DREO_TOP.forEach(function(t){if(t[0]===c)nome=t[1];});
+  (function walk(ls){ls.forEach(function(l){if(l.codigo===c)nome=c+' '+l.nome;if(l.filhos)walk(l.filhos);});})([].concat.apply([],ESTRUTURA_DESPESAS.map(function(b){return b.linhas;})));
+  return nome||c;
+}
+function dreoNotaBtn(c){
+  var t=DREO.notas[c];
+  return ' <button type="button" title="'+(t?dreoEsc(t):'Adicionar nota')+'" onclick="event.stopPropagation();dreoNotaAbrir(\''+c+'\')" style="background:none;border:0;cursor:pointer;padding:0 4px;font-size:13px;opacity:'+(t?1:.25)+'">📝</button>';
+}
+function dreoNotasHTML(){
+  var ks=Object.keys(DREO.notas).filter(function(k){return k!=='GERAL';}).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true});});
+  function item(k){return '<div style="padding:.6rem 0;border-top:1px solid rgba(127,127,127,.25)"><b>'+dreoEsc(dreoNotaNome(k))+'</b> <button type="button" class="qd-btn" onclick="dreoNotaAbrir(\''+k+'\')">Editar</button><div style="white-space:pre-wrap;margin-top:4px">'+dreoEsc(DREO.notas[k]||'—')+'</div></div>';}
+  return '<div class="chart-card" style="margin-top:1rem"><div class="chart-title">Notas e premissas — '+DREO.ano+' — '+nomeFilial()+'</div>'+item('GERAL')+ks.map(item).join('')+'</div>';
+}
+function dreoNotaAbrir(c){
+  var m=document.getElementById('dreo-nota');if(m)m.remove();
+  var d=document.createElement('div');d.id='dreo-nota';d.className='imp-bg';
+  d.innerHTML='<div class="imp-box"><div class="imp-h"><b>'+dreoEsc(dreoNotaNome(c))+' — '+nomeFilial()+' '+DREO.ano+'</b><button class="imp-x" onclick="document.getElementById(\'dreo-nota\').remove()">×</button></div><div class="imp-b">'
+   +'<textarea id="dreo-nota-txt" rows="8" style="width:100%;box-sizing:border-box;font:inherit;padding:8px" placeholder="Premissa e de onde veio o número">'+dreoEsc(DREO.notas[c]||'')+'</textarea>'
+   +'<div class="imp-p" id="dreo-nota-st"></div><button class="adm-btn imp-go" onclick="dreoNotaSalvar(\''+c+'\')">Salvar</button></div></div>';
+  document.body.appendChild(d);
+}
+async function dreoNotaSalvar(c){
+  var t=document.getElementById('dreo-nota-txt').value.trim(),cid=clienteIdAtual(),r;
+  if(t)r=await sb.from('orcamento_notas').upsert({cliente_id:cid,ano:DREO.ano,codigo:c,texto:t,updated_at:new Date().toISOString()},{onConflict:'cliente_id,ano,codigo'});
+  else r=await sb.from('orcamento_notas').delete().eq('cliente_id',cid).eq('ano',DREO.ano).eq('codigo',c);
+  if(r.error){document.getElementById('dreo-nota-st').textContent='Erro ao salvar: '+(r.error.message||r.error);return;}
+  if(t)DREO.notas[c]=t;else delete DREO.notas[c];
+  document.getElementById('dreo-nota').remove();dreoDesenhar();
+}
 async function dreoCarregar(){
-  DREO.v={};DREO.erro='';DREO.cenGer='';
+  DREO.v={};DREO.erro='';DREO.cenGer='';DREO.notas={};
+  var n=await sb.from('orcamento_notas').select('codigo,texto').eq('cliente_id',clienteIdAtual()).eq('ano',DREO.ano);
+  if(n.error)console.error(n.error);else (n.data||[]).forEach(function(x){DREO.notas[x.codigo]=x.texto;});
   var cid=clienteIdAtual(),from=0,ps=1000;
   while(true){
     var r=await sb.from('orcamento_dre').select('mes,codigo,valor,cenario').eq('cliente_id',cid).eq('ano',DREO.ano).range(from,from+ps-1);
@@ -7060,7 +7096,10 @@ async function dreoPrevia(){
 async function dreoGravar(){
   var G=DREO.ger;if(!G)return;var el=document.getElementById('dreo-prev'),cid=clienteIdAtual(),err=null;
   el.insertAdjacentHTML('beforeend','<div class="imp-p" id="dreo-prog">Gravando…</div>');
-  var d=await sb.from('orcamento_dre').delete().eq('cliente_id',cid).eq('ano',DREO.ano);if(d.error)err=d.error;
+  // sem histórico realizado (filial nova), substitui só as contas geradas e preserva o que foi digitado à mão
+  var q=sb.from('orcamento_dre').delete().eq('cliente_id',cid).eq('ano',DREO.ano);
+  if(!G.C.n)q=q.in('codigo',Object.keys(G.v).filter(function(c){return G.v[c].some(function(x){return x;});}));
+  var d=await q;if(d.error)err=d.error;
   var rows=[];Object.keys(G.v).forEach(function(c){G.v[c].forEach(function(x,i){if(x)rows.push({cliente_id:cid,ano:DREO.ano,mes:i+1,codigo:c,valor:x,cenario:G.cen});});});
   for(var i=0;i<rows.length&&!err;i+=500){var u=await sb.from('orcamento_dre').upsert(rows.slice(i,i+500),{onConflict:'cliente_id,ano,mes,codigo'});if(u.error)err=u.error;}
   var pg=document.getElementById('dreo-prog');
