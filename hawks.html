@@ -6856,7 +6856,7 @@ function dreoExpandir(ab){
   ESTRUTURA_DESPESAS.forEach(function(b){walk(b.linhas);});if(!ab)DREO.abertos={};dreoDesenhar();
 }
 function dreoPageHTML(){
-  return '<div class="prem-intro"><b>DRE Orçado</b> — ano todo (Jan–Dez), por filial, no formato do DRE realizado. A <b>Receita Bruta</b> vem da meta de sell-through considerada; descontos, margem bruta e política comercial vêm das <b>Premissas</b> (calibradas no DRE realizado); cada conta de despesa é projetada pelo próprio histórico (variáveis = % da Receita Líquida; fixas = média mensal corrigida pela inflação). Use <b>Gerar DRE orçado</b> para calcular e gravar; depois cada célula pode ser ajustada. Despesas são digitadas como valor positivo.</div>'
+  return '<div class="prem-intro"><b>DRE Orçado</b> — ano todo (Jan–Dez), por filial, no formato do DRE realizado. A <b>Receita Bruta</b> vem da meta de sell-through considerada; descontos, margem bruta e política comercial vêm das <b>Premissas</b> (calibradas no DRE realizado); cada conta de despesa é projetada pelo próprio histórico (variáveis = % da Receita Líquida; fixas = média mensal corrigida pela inflação). Cada célula pode ser ajustada à mão. Despesas são digitadas como valor positivo.</div>'
    +'<div class="orc-status" id="dreo-status" style="margin:0 0 .75rem"></div><div id="dreo-corpo"></div>';
 }
 function dreoDesenhar(){
@@ -6865,8 +6865,8 @@ function dreoDesenhar(){
   var anos=[2026,2027,2028,2029],tem=Object.keys(DREO.v).length>0;
   var h='<div class="chart-card"><div class="qd-header"><div style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap"><div class="orc-sel"><label>Ano</label><select onchange="dreoAno(this.value)">'
    +anos.map(function(a){return '<option value="'+a+'"'+(a===DREO.ano?' selected':'')+'>'+a+'</option>';}).join('')+'</select></div>'
-   +'<div><div class="chart-title">DRE Orçado '+DREO.ano+' — '+nomeFilial()+'</div><div class="chart-sub">'+(tem?(DREO.cenGer?'Gerado com o cenário '+(PREM_CEN.filter(function(c){return c[0]===DREO.cenGer;})[0]||['',DREO.cenGer])[1]+' · ':'')+'células editáveis · clique nos grupos para expandir':'Nenhum DRE orçado gravado para este ano — use Gerar DRE orçado')+'</div></div></div>'
-   +'<div style="white-space:nowrap"><button class="qd-btn" onclick="dreoGerarAbrir()" style="color:#00B4D8;border-color:#00B4D8">Gerar DRE orçado</button><button class="qd-btn" onclick="dreoExpandir(true)">Expandir tudo</button><button class="qd-btn" onclick="dreoExpandir(false)">Recolher</button></div></div>'
+   +'<div><div class="chart-title">DRE Orçado '+DREO.ano+' — '+nomeFilial()+'</div><div class="chart-sub">'+(tem?(DREO.cenGer?'Gerado com o cenário '+(PREM_CEN.filter(function(c){return c[0]===DREO.cenGer;})[0]||['',DREO.cenGer])[1]+' · ':'')+'células editáveis · clique nos grupos para expandir':'Nenhum DRE orçado gravado para este ano')+'</div></div></div>'
+   +'<div style="white-space:nowrap"><button class="qd-btn" onclick="dreoExpandir(true)">Expandir tudo</button><button class="qd-btn" onclick="dreoExpandir(false)">Recolher</button></div></div>'
    +(DREO.erro?'<div class="qd-aviso">'+DREO.erro+'</div>':'')+dreoTabela()+'</div>'+dreoNotasHTML()+dreoBEHTML();
   el.innerHTML=h;
   var w2=el.querySelector('.dre-frz-wrap');if(w2){w2.scrollLeft=sl;w2.scrollTop=st;}
