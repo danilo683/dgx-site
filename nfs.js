@@ -60,12 +60,12 @@
   function lerNota(itens) {
     const ordem = [...itens].sort((a, b) => a.y - b.y || a.x - b.x);
     const texto = ordem.map(i => i.s).join(' ');
-    const tom = ordem.find(i => /^tomador (do|de) servico/.test(simples(i.s)));
+    const tom = ordem.find(i => /^tomador/.test(simples(i.s)));
     const cliente = tom ? campo(ordem, /^(nome ?\/ ?nome empresarial|nome ?\/ ?razao social|razao social|nome empresarial)/, tom.y) : '';
     const numero = (campo(ordem, /^numero da (nfs-?e|nota)/) || (texto.match(/(?:NFS-?e|Nota)\s*(?:n[ºo°.]+|n[uú]mero)\s*:?\s*(\d+)/i) || [])[1] || '').replace(/\D/g, '');
     const emissao = dataISO(campo(ordem, /(data e hora|data) (da|de) emissao/));
     const comp = dataISO(campo(ordem, /^(data de )?competencia/)) || emissao;
-    const valor = valorBR(campo(ordem, /^valor (do servico|dos servicos|total (do|dos) servico|total da nota)/)) ||
+    const valor = valorBR(campo(ordem, /^valor da operacao/)) || valorBR(campo(ordem, /^valor (do servico|dos servicos|total (do|dos) servico|total da nota)/)) ||
       valorBR(campo(ordem, /^valor liquido/)) ||
       valorBR((texto.match(/valor\s+(?:total|do servi[cç]o|dos servi[cç]os|l[ií]quido)[^\d]{0,40}(\d[\d.]*,\d{2})/i) || [])[1] || '');
     const chave = (texto.match(/(?<!\d)\d{50}(?!\d)/) || [''])[0];
@@ -77,7 +77,7 @@
     const c = simples(cliente), anterior = (nfs || []).find(n => simples(n.cliente) === c);
     if (anterior) return anterior.codigo;
     if (/fnyx|\bblu\b/.test(c)) return 'rec_fnyx';
-    if (/hawks|hauks/.test(c)) return 'rec_hawks';
+    if (/hawks|hauks|minas falcao/.test(c)) return 'rec_hawks';
     return '';
   }
 
