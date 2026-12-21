@@ -142,10 +142,21 @@
   }
 
   /* ── Dados ── */
+  // Faturamento da página inicial = soma das notas do mês de competência mais recente.
+  function sincronizaCom(lista) {
+    if (!lista || !lista.length || typeof window.dgxSetFaturamento !== 'function') return;
+    const ref = lista.reduce((m, n) => n.competencia > m ? n.competencia : m, '');
+    const valor = Math.round(lista.filter(n => n.competencia === ref).reduce((s, n) => s + Number(n.valor), 0) * 100) / 100;
+    window.dgxSetFaturamento(valor, ref.slice(0, 7));
+  }
+  async function sincroniza() {
+    try { const { data, error } = await sb.from('dgx_nfs').select('competencia,valor'); if (!error) sincronizaCom(data); } catch (e) { /* o card continua como estava */ }
+  }
+
   async function carrega() {
     const { data, error } = await sb.from('dgx_nfs').select('*').order('competencia', { ascending: false }).order('id', { ascending: false });
     erro = error ? error.message : '';
-    if (!error) nfs = data;
+    if (!error) { nfs = data; sincronizaCom(data); }
     desenha();
   }
 
@@ -282,5 +293,6 @@
     },
     recarrega: () => { nfs = null; },
     lerNota,
+    sincroniza,
   };
 })();

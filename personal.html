@@ -3982,17 +3982,21 @@ function sairPersonal() {
   });
 
   // Saldo bancário / Faturamento (campo de valor editável, mesmo padrão pros dois)
+  const MESES_EXT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   function makeMoneyField(stateKey, inputId, updatedId) {
     const input = document.getElementById(inputId);
     function render() {
       const b = state[stateKey] || { valor: 0, atualizadoEm: '' };
       input.value = b.valor ? b.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
-      document.getElementById(updatedId).textContent = b.atualizadoEm ? 'atualizado em ' + fmtBR(b.atualizadoEm) : 'ainda não informado';
+      const ref = b.ref ? 'referente a ' + MESES_EXT[+b.ref.slice(5, 7) - 1] + ' de ' + b.ref.slice(0, 4) + ' · ' : '';
+      document.getElementById(updatedId).textContent = b.atualizadoEm ? ref + 'atualizado em ' + fmtBR(b.atualizadoEm) : 'ainda não informado';
     }
     input.addEventListener('blur', () => {
       const raw = input.value.trim().replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '');
       const valor = raw ? parseFloat(raw) : 0;
+      const antes = state[stateKey] || {};
       state[stateKey] = { valor: isNaN(valor) ? 0 : valor, atualizadoEm: todayISO() };
+      if (antes.ref && antes.valor === state[stateKey].valor) state[stateKey].ref = antes.ref;   // valor igual: continua valendo o mês de referência
       save();
       render();
     });
@@ -4001,6 +4005,14 @@ function sairPersonal() {
   }
   const renderIniBalance = makeMoneyField('saldoBancario', 'ini-balance-input', 'ini-balance-updated');
   const renderIniFaturamento = makeMoneyField('faturamento', 'ini-fat-input', 'ini-fat-updated');
+  // Usado pelas Notas Fiscais (nfs.js): o card passa a mostrar o faturamento do mês mais recente das notas.
+  window.dgxSetFaturamento = (valor, ref) => {
+    const a = state.faturamento || {};
+    if (a.valor === valor && a.ref === ref) return;
+    state.faturamento = { valor, ref, atualizadoEm: todayISO() };
+    save();
+    renderIniFaturamento();
+  };
 
   // Carrossel do quadro dos sonhos
   let iniCarIndex = 0;
@@ -4122,6 +4134,7 @@ function sairPersonal() {
   document.getElementById('btn-burger').addEventListener('click', () => document.body.classList.toggle('sb-open'));
   document.getElementById('sb-overlay').addEventListener('click', () => document.body.classList.remove('sb-open'));
   showPage(location.hash.slice(1) || 'inicio');
+  if (window.dgxNfs && window.dgxNfs.sincroniza) window.dgxNfs.sincroniza();
 
   // ── Render inicial ──
   renderLadder();
