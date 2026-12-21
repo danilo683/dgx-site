@@ -50,7 +50,7 @@
     return m ? Number(m[0].replace(/\./g, '').replace(',', '.')) : null;
   }
   function dataISO(t) {
-    const m = String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    const m = String(t).match(/(\d{2})[\/-](\d{2})[\/-](\d{4})/);
     if (m) return `${m[3]}-${m[2]}-${m[1]}`;
     const c = String(t).match(/(?:^|\s)(\d{2})\/(\d{4})/);
     return c ? `${c[2]}-${c[1]}-01` : '';
@@ -64,7 +64,10 @@
     const cliente = tom ? campo(ordem, /^(nome ?\/ ?nome empresarial|nome ?\/ ?razao social|razao social|nome empresarial)/, tom.y) : '';
     const numero = (campo(ordem, /^numero da (nfs-?e|nota)/) || (texto.match(/(?:NFS-?e|Nota)\s*(?:n[ºo°.]+|n[uú]mero)\s*:?\s*(\d+)/i) || [])[1] || '').replace(/\D/g, '');
     const emissao = dataISO(campo(ordem, /(data e hora|data) (da|de) emissao/));
-    const comp = dataISO(campo(ordem, /^(data de )?competencia/)) || emissao;
+    // O mês citado na descrição ("ref. competência Maio/2026") vale mais que o campo, que o e-GISS às vezes preenche com a data de emissão.
+    const MES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const dm = simples(texto).match(/competencia (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) ?\/ ?(\d{4})/);
+    const comp = dm ? `${dm[2]}-${String(MES.indexOf(dm[1]) + 1).padStart(2, '0')}-01` : dataISO(campo(ordem, /^(data de )?competencia/)) || emissao;
     const valor = valorBR(campo(ordem, /^valor da operacao/)) || valorBR(campo(ordem, /^valor (do servico|dos servicos|total (do|dos) servico|total da nota)/)) ||
       valorBR(campo(ordem, /^valor liquido/)) ||
       valorBR((texto.match(/valor\s+(?:total|do servi[cç]o|dos servi[cç]os|l[ií]quido)[^\d]{0,40}(\d[\d.]*,\d{2})/i) || [])[1] || '');
